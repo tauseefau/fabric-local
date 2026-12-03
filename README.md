@@ -1,0 +1,77 @@
+# fabric-local
+
+A small, local Microsoft Fabric assistant you can run with Ollama, and the code to
+train it further. It answers Fabric questions by calling tools (search the Fabric
+skill docs, read a doc, grep, run read-only `fab`/`az` commands) and then answering
+from what it found. It also writes T-SQL and DAX from a given schema.
+
+| | |
+|---|---|
+| Model (GGUF, Ollama) | https://huggingface.co/tauseefau/fabric-local-4b-GGUF |
+| Training data | https://huggingface.co/datasets/tauseefau/fabric-agent-data |
+| Base model | Qwen/Qwen3-4B-Instruct-2507 (Apache 2.0) |
+
+## Use it
+
+```bash
+ollama pull hf.co/tauseefau/fabric-local-4b-GGUF:Q4_K_M
+ollama run  hf.co/tauseefau/fabric-local-4b-GGUF:Q4_K_M
+```
+
+Best results come from the tool loop. It reads the Fabric skills plugin for Claude Code
+(`fabric-collection`) from `~/.claude/plugins/cache/fabric-collection`, or from the
+folder in `FABRIC_SKILLS_CACHE`, and needs `nomic-embed-text` in Ollama:
+
+```bash
+ollama pull nomic-embed-text
+python3 scripts/agent.py --model hf.co/tauseefau/fabric-local-4b-GGUF:Q4_K_M \
+  "How do I list the tables in a lakehouse with the fab CLI?"
+```
+
+Only read-only commands run without asking. `--auto-deny` refuses everything else.
+
+## Results (v3, 30 held-out agent tasks)
+
+| | answered | used a tool | grounded answer |
+|---|---|---|---|
+| fabric-local-4b Q4_K_M | 93% | 100% | 83% |
+| teacher (DeepSeek v4.1 flash) | 100% | 100% | 87% |
+
+## Train it further
+
+1. Set up (Python 3.11, CUDA GPU):
+   ```bash
+   uv venv --python 3.11 .venv && . .venv/bin/activate
+   uv pip install torch --index-url https://download.pytorch.org/whl/cu124
+   uv pip install -r requirements.txt
+   ```
+2. Get the data:
+   ```bash
+   huggingface-cli download tauseefau/fabric-agent-data --repo-type dataset --local-dir data/public
+   ```
+3. Train (bf16 LoRA needs about 16 GB VRAM at 8192 tokens; one RTX 4090 took about 40 min):
+   ```bash
+   python3 scripts/train_qlora.py --base Qwen/Qwen3-4B-Instruct-2507 --no-4bit \
+     --data data/public/train_v3.jsonl --max-len 8192 --out out/qwen3-4b-fabric-lora
+   ```
+4. Merge, convert to GGUF, load in Ollama: `export_merged.py`, then llama.cpp's
+   `convert_hf_to_gguf.py` and `llama-quantize ... Q4_K_M`.
+5. Score it: `python3 scripts/eval_agent.py --model <your-ollama-model> --n 30`.
+   Report all three numbers when you share a new version.
+
+## Scripts
+
+| Script | Job |
+|---|---|
+| `agent.py` | the tool loop (local Ollama model, or a teacher via OpenRouter) |
+| `teach.py` | `tasks` writes tasks, `record` has a teacher model do them, `build` keeps the grounded transcripts |
+| `train_qlora.py` | LoRA / QLoRA training on `{messages, tools}` rows, loss on assistant turns only |
+| `export_merged.py` | merge the adapter into the base model |
+| `eval_agent.py` | score a model on held-out agent tasks |
+| `scrub_public.py` | strip tenant IDs and personal details before data is shared |
+| `ask.py`, `build_dataset.py`, `build_extra.py`, `eval_adapter.py`, `skills.py` | the earlier SQL / DAX / skill-routing data and eval |
+
+Contributing data or a better model: see [CONTRIBUTING.md](CONTRIBUTING.md).
+History of the first 3B build: [docs/v1-3b-notes.md](docs/v1-3b-notes.md).
+
+Not an official Microsoft product. Code: Apache 2.0.

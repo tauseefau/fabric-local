@@ -1,0 +1,11 @@
+# Build after exporting the merged, quantized model:
+#   docker cp out/model-q4_k_m.gguf ollama:/tmp/model-q4_k_m.gguf
+#   docker cp Modelfile ollama:/tmp/Modelfile
+#   docker exec ollama ollama create fabric-local:3b -f /tmp/Modelfile
+FROM /tmp/model-q4_k_m.gguf
+
+PARAMETER num_ctx 16384
+PARAMETER temperature 0
+PARAMETER repeat_penalty 1.0
+PARAMETER stop "<|im_end|>"
+PARAMETER stop "<|endoftext|>"

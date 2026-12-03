@@ -1,0 +1,8 @@
+torch>=2.4            # install from https://download.pytorch.org/whl/cu124
+transformers>=4.45      # 4B v3 run used transformers 5
+peft>=0.13,<1
+bitsandbytes>=0.43
+accelerate>=1.0
+safetensors
+huggingface-hub
+datasets>=2.18

@@ -1,0 +1,10 @@
+# raw data holds tenant IDs: only data/public/ may be shared, and it lives on Hugging Face
+data/
+out/
+tools/
+.venv/
+.cache/
+__pycache__/
+*.log
+*.gguf
+scrub_words.txt
