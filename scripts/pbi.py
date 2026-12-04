@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Read a semantic model's schema and run DAX against it, with Azure CLI tokens.
+
+    python3 scripts/pbi.py schema retail-demo-dev sm_retail          # tables, columns, measures as JSON
+    python3 scripts/pbi.py query  retail-demo-dev sm_retail 'EVALUATE ROW("x", 1)'
+
+`fab get ... -q definition` fails here ("Failed to decode JWT token") and `fab api` does not wait for the
+long-running getDefinition, so this calls the REST APIs directly. Read-only: getDefinition and executeQueries.
+"""
+import base64
+import json
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+FABRIC = "https://api.fabric.microsoft.com"
+PBI = "https://analysis.windows.net/powerbi/api"
+_tokens = {}
+
+
+def token(resource):
+    if resource not in _tokens:
+        _tokens[resource] = subprocess.run(
+            ["az", "account", "get-access-token", "--resource", resource, "--query", "accessToken", "-o", "tsv"],
+            capture_output=True, text=True, check=True).stdout.strip()
+    return _tokens[resource]
+
+
+def call(method, url, resource, body=None, tries=4):
+    for attempt in range(tries):  # network blips (connection refused/reset) are retried; HTTP errors are returned
+        try:
+            return _call(method, url, resource, body)
+        except urllib.error.URLError as e:
+            if isinstance(e, urllib.error.HTTPError) or attempt == tries - 1:
+                raise
+            time.sleep(5 * (attempt + 1))
+
+
+def _call(method, url, resource, body):
+    req = urllib.request.Request(url, json.dumps(body).encode() if body is not None else None, method=method,
+                                 headers={"Authorization": "Bearer " + token(resource), "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            raw = r.read()
+            return r.status, dict(r.headers), json.loads(raw) if raw else None
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            return e.code, dict(e.headers), json.loads(raw)
+        except ValueError:
+            return e.code, dict(e.headers), {"raw": raw.decode(errors="replace")[:500]}
+
+
+def ids(workspace, model):
+    _, _, ws = call("GET", f"{FABRIC}/v1/workspaces", FABRIC)
+    ws_id = next(w["id"] for w in ws["value"] if w["displayName"] == workspace)
+    _, _, items = call("GET", f"{FABRIC}/v1/workspaces/{ws_id}/semanticModels", FABRIC)
+    return ws_id, next(i["id"] for i in items["value"] if i["displayName"] == model)
+
+
+def definition(ws_id, sm_id):
+    """TMDL parts as {path: text}. getDefinition is long-running: 202 + Location, poll it, then GET .../result."""
+    status, headers, body = call("POST", f"{FABRIC}/v1/workspaces/{ws_id}/semanticModels/{sm_id}/getDefinition?format=TMDL", FABRIC)
+    if status == 202:
+        op = headers["Location"]
+        for _ in range(60):
+            time.sleep(int(headers.get("Retry-After", 2)))
+            status, headers, body = call("GET", op, FABRIC)
+            if (body or {}).get("status") in ("Succeeded", "Failed"):
+                break
+        if (body or {}).get("status") != "Succeeded":
+            raise RuntimeError(f"getDefinition operation: {json.dumps(body)[:300]}")
+        status, headers, body = call("GET", op.rstrip("/") + "/result", FABRIC)
+    if status != 200 or "definition" not in (body or {}):
+        raise RuntimeError(f"getDefinition failed: {status} {json.dumps(body)[:300]}")
+    return {p["path"]: base64.b64decode(p["payload"]).decode() for p in body["definition"]["parts"]}
+
+
+def schema(parts):
+    """Tables with columns (name, dataType) and measures (name, expression) parsed from TMDL."""
+    out = {"tables": [], "measures": []}
+    for path, text in sorted(parts.items()):
+        if not re.match(r"definition/tables/.+\.tmdl$", path):
+            continue
+        name = re.search(r"^table\s+'?([^'\n]+?)'?\s*$", text, re.M).group(1)
+        cols = re.findall(r"^\tcolumn\s+'?([^'\n=]+?)'?\s*(?:=.*)?\n(?:\t\t.*\n)*?\t\tdataType:\s*(\w+)", text, re.M)
+        out["tables"].append({"table": name, "columns": [{"name": c, "type": t} for c, t in cols]})
+        for mname, expr in re.findall(r"^\tmeasure\s+'?([^'\n=]+?)'?\s*=\s*(.*?)(?=\n\t\t\w+:|\n\t[a-z]|\n\n|\Z)", text, re.M | re.S):
+            out["measures"].append({"table": name, "name": mname, "expression": " ".join(expr.split())})
+    return out
+
+
+def query(ws_id, sm_id, dax):
+    """(ok, rows) or (False, error text) from executeQueries."""
+    status, _, body = call("POST", f"https://api.powerbi.com/v1.0/myorg/groups/{ws_id}/datasets/{sm_id}/executeQueries", PBI,
+                           {"queries": [{"query": dax}], "serializerSettings": {"includeNulls": True}})
+    if status != 200:
+        return False, json.dumps((body or {}).get("error", body))[:400]
+    res = body["results"][0]
+    if "error" in res:
+        return False, json.dumps(res["error"])[:400]
+    return True, res["tables"][0]["rows"]
+
+
+if __name__ == "__main__":
+    assert schema({"definition/tables/fact_sales.tmdl": "table fact_sales\n\tmeasure 'Total Sales' = SUM(fact_sales[line_total])\n\t\tformatString: 0\n\n\tcolumn line_total\n\t\tdataType: decimal\n\t\tsummarizeBy: sum\n"}) == \
+        {"tables": [{"table": "fact_sales", "columns": [{"name": "line_total", "type": "decimal"}]}],
+         "measures": [{"table": "fact_sales", "name": "Total Sales", "expression": "SUM(fact_sales[line_total])"}]}
+    cmd, ws, sm = sys.argv[1:4]
+    w, s = ids(ws, sm)
+    if cmd == "schema":
+        print(json.dumps(schema(definition(w, s)), indent=1))
+    else:
+        print(query(w, s, sys.argv[4]))

@@ -8,3 +8,5 @@ __pycache__/
 *.log
 *.gguf
 scrub_words.txt
+# demo transcripts carry live workspace/tenant IDs
+demo/

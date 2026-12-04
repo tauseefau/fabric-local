@@ -40,6 +40,10 @@ Only read-only commands run without asking. `--auto-deny` refuses everything els
 | 89 new tasks | **v4** | **100%** | 100% | **96%** |
 | | v3 | 90% | 100% | 83% |
 
+DAX on a live semantic model (98 held-out requests, runs and judged correct):
+v4 25/98. Training on 200–307 verified DAX rows (v5, v6) lifted this to 27–33/98
+but cut grounded agent answers to 77–88%, so v4 stays the published model.
+
 Full notes on the model card.
 
 ## Train it further
@@ -55,7 +59,7 @@ Full notes on the model card.
    huggingface-cli download tauseefau/fabric-agent-data --repo-type dataset --local-dir data/public
    ```
 3. Train (bf16 LoRA needs about 18 GB VRAM at 8192 tokens; v4 took about 2 h on one RTX 4090).
-   `scripts/vast_v4.sh` does steps 3–4 on a rented GPU in one go:
+   `V=v4 scripts/vast_train.sh` does steps 3–4 on a rented GPU in one go:
    ```bash
    python3 scripts/train_qlora.py --base Qwen/Qwen3-4B-Instruct-2507 --no-4bit \
      --data data/public/train_v4.jsonl --max-len 8192 --out out/qwen3-4b-fabric-lora
@@ -75,6 +79,8 @@ Full notes on the model card.
 | `train_qlora.py` | LoRA / QLoRA training on `{messages, tools}` rows, loss on assistant turns only |
 | `export_merged.py` | merge the adapter into the base model |
 | `eval_agent.py` | score a model on held-out agent tasks |
+| `pbi.py` | read a semantic model's schema and run DAX on it (Azure CLI login) |
+| `dax_teach.py` | DAX data checked on a live model and by a judge model; `eval` scores a model on 98 held-out requests |
 | `scrub_public.py` | strip tenant IDs and personal details before data is shared |
 | `ask.py`, `build_dataset.py`, `build_extra.py`, `eval_adapter.py`, `skills.py` | the earlier SQL / DAX / skill-routing data and eval |
 

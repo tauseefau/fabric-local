@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA, OUT = ROOT / "data", ROOT / "data" / "public"
 DOCS = Path.home() / ".claude/plugins/cache/fabric-collection"
 FILES = ["train_v4.jsonl", "train_v3.jsonl", "train.jsonl", "eval.jsonl", "agent_tasks.jsonl",
-         "agent_transcripts.jsonl", "skill_requests.json"]
+         "agent_transcripts.jsonl", "skill_requests.json",
+         "dax_requests.jsonl", "dax_answers.jsonl", "train_dax.jsonl"]
 GUID = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
 # Your own names and hosts, one "pattern => replacement" per line (regex, case-insensitive).
 # Kept out of git (see .gitignore): the file itself would leak what it removes.

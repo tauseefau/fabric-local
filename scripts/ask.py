@@ -64,7 +64,20 @@ def main():
     ap.add_argument("--contract", default=str(ROOT.parent / "fabric-airgap" / "contract.json"))
     ap.add_argument("--all-layers", action="store_true", help="--sql: search bronze/silver too, not just gold")
     ap.add_argument("--measures", default=",".join(ALL_MEASURES), help="existing measures, comma-separated")
+    ap.add_argument("--semantic-model", metavar="WORKSPACE/MODEL",
+                    help="--dax: read tables and measures from this live model and run the answer on it")
     args = ap.parse_args()
+
+    if args.dax and args.semantic_model:
+        import pbi
+        from dax_teach import dax_system, extract, run_check
+        ws, sm = pbi.ids(*args.semantic_model.split("/", 1))
+        sch = pbi.schema(pbi.definition(ws, sm))
+        answer = chat(args.model, dax_system(sch, [m["name"] for m in sch["measures"]]), args.request)
+        print(answer)
+        ran, detail = run_check(ws, sm, extract(answer))
+        print(f"\n{'OK: runs on' if ran else 'ERROR on'} {args.semantic_model}: {detail}")
+        return
 
     if args.dax or args.sql:
         contract = json.loads(Path(args.contract).read_text())
