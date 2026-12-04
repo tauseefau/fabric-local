@@ -28,9 +28,9 @@ def score(messages):
             "claims": len(claims(final))}
 
 
-def sample(n):
+def sample(n, split="eval"):
     tasks = [json.loads(l) for l in TASKS.read_text().splitlines()]
-    ev = [t for t in tasks if t["split"] == "eval"]
+    ev = [t for t in tasks if t["split"] == split]
     random.Random(11).shuffle(ev)  # fixed sample, so every model gets the same tasks
     return ev[:n] if n else ev
 
@@ -51,15 +51,16 @@ def main():
     ap.add_argument("--n", type=int, default=30)
     ap.add_argument("--teacher", action="store_true")
     ap.add_argument("--embed-model", default="nomic-embed-text")
+    ap.add_argument("--split", default="eval", help="eval = the v3 held-out tasks, eval2 = tasks added for v4")
     args = ap.parse_args()
-    tasks = sample(args.n)
+    tasks = sample(args.n, args.split)
 
     if args.teacher:
         rec = {r["task"]: r for r in map(json.loads, TRANSCRIPTS.read_text().splitlines())}
         rows = [score(rec[t["task"]]["messages"]) for t in tasks if t["task"] in rec]
         return summary(rows, "teacher")
 
-    out = ROOT / "out" / f"eval_agent_{args.model.replace(':', '_').replace('/', '_')}.jsonl"
+    out = ROOT / "out" / f"eval_agent_{args.model.replace(':', '_').replace('/', '_')}{'' if args.split == 'eval' else '_' + args.split}.jsonl"
     done = {json.loads(l)["task"] for l in out.read_text().splitlines()} if out.exists() else set()
     docs = Docs(args.embed_model)
     for t in tasks:

@@ -30,12 +30,17 @@ python3 scripts/agent.py --model hf.co/tauseefau/fabric-local-4b-GGUF:Q4_K_M \
 
 Only read-only commands run without asking. `--auto-deny` refuses everything else.
 
-## Results (v3, 30 held-out agent tasks)
+## Results (v4, held-out agent tasks)
 
-| | answered | used a tool | grounded answer |
-|---|---|---|---|
-| fabric-local-4b Q4_K_M | 93% | 100% | 83% |
-| teacher (DeepSeek v4.1 flash) | 100% | 100% | 87% |
+| Test set | Model | answered | used a tool | grounded |
+|---|---|---|---|---|
+| 30 tasks (v3 set) | **v4** | **100%** | 100% | **100%** |
+| | v3 | 77% | 97% | 77% |
+| | teacher (DeepSeek v4.1 flash) | 100% | 100% | 87% |
+| 89 new tasks | **v4** | **100%** | 100% | **96%** |
+| | v3 | 90% | 100% | 83% |
+
+Full notes on the model card.
 
 ## Train it further
 
@@ -49,14 +54,16 @@ Only read-only commands run without asking. `--auto-deny` refuses everything els
    ```bash
    huggingface-cli download tauseefau/fabric-agent-data --repo-type dataset --local-dir data/public
    ```
-3. Train (bf16 LoRA needs about 16 GB VRAM at 8192 tokens; one RTX 4090 took about 40 min):
+3. Train (bf16 LoRA needs about 18 GB VRAM at 8192 tokens; v4 took about 2 h on one RTX 4090).
+   `scripts/vast_v4.sh` does steps 3–4 on a rented GPU in one go:
    ```bash
    python3 scripts/train_qlora.py --base Qwen/Qwen3-4B-Instruct-2507 --no-4bit \
-     --data data/public/train_v3.jsonl --max-len 8192 --out out/qwen3-4b-fabric-lora
+     --data data/public/train_v4.jsonl --max-len 8192 --out out/qwen3-4b-fabric-lora
    ```
 4. Merge, convert to GGUF, load in Ollama: `export_merged.py`, then llama.cpp's
    `convert_hf_to_gguf.py` and `llama-quantize ... Q4_K_M`.
-5. Score it: `python3 scripts/eval_agent.py --model <your-ollama-model> --n 30`.
+5. Score it: `python3 scripts/eval_agent.py --model <your-ollama-model> --n 30`, then `--split eval2 --n 0`.
+   `OLLAMA_URL` points the agent at an Ollama on another machine (e.g. an SSH tunnel to a rented GPU).
    Report all three numbers when you share a new version.
 
 ## Scripts

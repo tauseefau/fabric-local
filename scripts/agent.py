@@ -23,7 +23,7 @@ from skills import PLUGIN_CACHE, doc_sections, load_skills
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".cache" / "section-embeddings.json"
-OLLAMA = "http://127.0.0.1:11434"
+OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")  # e.g. an SSH tunnel to a rented GPU
 BACKENDS = {"ollama": (OLLAMA + "/v1/chat/completions", None),
             "openrouter": ("https://openrouter.ai/api/v1/chat/completions", "OPENROUTER_API_KEY")}
 READ_WORDS = 500

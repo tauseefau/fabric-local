@@ -32,7 +32,7 @@ The assistant has the Microsoft Fabric skill "{name}": {desc}
 Its documentation covers these topics:
 {headings}
 
-Write {n} different requests this skill answers. Mix: how-to questions, "give me the command/script for", troubleshooting,
+Write {n} different requests this skill answers.{avoid} Mix: how-to questions, "give me the command/script for", troubleshooting,
 "explain/compare" questions, and ({live} of them) requests to look something up in the Fabric workspace "{ws}"
 (it has lakehouse retail_lh, notebooks nb_bronze_setup nb_silver nb_gold, pipelines pl_master pl_bronze_load,
 semantic model sm_retail, reports rpt_retail rpt_retail_analytics). Use concrete names. One sentence each.
@@ -63,25 +63,37 @@ def chat(prompt):
 
 def make_tasks(args):
     docs = Docs(args.embed_model)
-    rng = random.Random(7)
+    rng = random.Random(7 if not args.append else 8)
+    old = [json.loads(l) for l in TASKS.read_text().splitlines()] if args.append else []
     out, cost = [], 0.0
     for name, s in sorted(docs.skills.items()):
         heads = sorted({h for _, h, _ in doc_sections(s, 100_000)})
         rng.shuffle(heads)
         text, c = chat(TASK_PROMPT.format(name=name, desc=" ".join(s["description"].split()[:60]), n=args.per_skill,
                                           headings="\n".join(f"- {h}" for h in heads[:80]), live=args.per_skill // 5,
-                                          ws=WORKSPACE))
+                                          ws=WORKSPACE, avoid=avoid(old, name)))
         cost += c
         m = re.search(r"\[.*\]", text, re.S)
         asks = [a for a in json.loads(m.group(0)) if isinstance(a, str)] if m else []
-        split = "eval" if name in HOLDOUT_SKILLS else None
+        split = args.eval_split if name in HOLDOUT_SKILLS else None
         for a in asks:
             out.append({"task": a.strip(), "skill": name, "kind": "live" if WORKSPACE in a else "docs",
-                        "split": split or ("eval" if rng.random() < 0.08 else "train")})
+                        "split": split or (args.eval_split if rng.random() < 0.08 else "train")})
         print(f"{name}: {len(asks)} tasks  (${cost:.3f})")
-    out += [{"task": t, "skill": "", "kind": "live", "split": "train"} for t in LIVE]
+    if not args.append:
+        out += [{"task": t, "skill": "", "kind": "live", "split": "train"} for t in LIVE]
+    seen = {t["task"] for t in old}
+    out = old + [t for t in out if t["task"] not in seen]
     TASKS.write_text("".join(json.dumps(t) + "\n" for t in out))
     print(f"{len(out)} tasks -> {TASKS}  cost ${cost:.3f}")
+
+
+def avoid(old, name):
+    asked = [t["task"] for t in old if t["skill"] == name]
+    if not asked:
+        return ""
+    return ("\nThese were already asked; do not repeat or reword them, cover different topics:\n"
+            + "\n".join(f"- {a}" for a in asked))
 
 
 def norm(text):
@@ -176,8 +188,8 @@ def build(args):
         out.append({"tools": TOOLS, "messages": msgs})
     stats["kept"] = len(out)
     old = (ROOT / "data" / "train.jsonl").read_text().splitlines()
-    (ROOT / "data" / "train_v3.jsonl").write_text("".join(json.dumps(r) + "\n" for r in out) + "\n".join(old) + "\n")
-    print(stats, f"+ {len(old)} earlier sql/dax/skill rows -> data/train_v3.jsonl")
+    (ROOT / "data" / args.out).write_text("".join(json.dumps(r) + "\n" for r in out) + "\n".join(old) + "\n")
+    print(stats, f"+ {len(old)} earlier sql/dax/skill rows -> data/{args.out}")
 
 
 def main():
@@ -189,6 +201,9 @@ def main():
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--teacher", default=TEACHER)
     ap.add_argument("--embed-model", default="nomic-embed-text")
+    ap.add_argument("--append", action="store_true", help="tasks: add new tasks to the existing file, avoiding repeats")
+    ap.add_argument("--eval-split", default="eval", help="tasks: split name for new held-out tasks")
+    ap.add_argument("--out", default="train_v3.jsonl", help="build: output file in data/")
     args = ap.parse_args()
     {"tasks": make_tasks, "record": record, "build": build}[args.cmd](args)
 
