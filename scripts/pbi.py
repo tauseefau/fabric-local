@@ -56,9 +56,14 @@ def _call(method, url, resource, body):
 
 def ids(workspace, model):
     _, _, ws = call("GET", f"{FABRIC}/v1/workspaces", FABRIC)
-    ws_id = next(w["id"] for w in ws["value"] if w["displayName"] == workspace)
+    ws_id = next((w["id"] for w in ws["value"] if w["displayName"] == workspace), None)
+    if not ws_id:
+        sys.exit(f"workspace not found: {workspace!r} (az login as a user who can see it?)")
     _, _, items = call("GET", f"{FABRIC}/v1/workspaces/{ws_id}/semanticModels", FABRIC)
-    return ws_id, next(i["id"] for i in items["value"] if i["displayName"] == model)
+    sm_id = next((i["id"] for i in items["value"] if i["displayName"] == model), None)
+    if not sm_id:
+        sys.exit(f"semantic model {model!r} not in {workspace!r}; it has: {', '.join(i['displayName'] for i in items['value'])}")
+    return ws_id, sm_id
 
 
 def definition(ws_id, sm_id):
