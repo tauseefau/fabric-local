@@ -18,9 +18,11 @@ ollama pull hf.co/tauseefau/fabric-local-4b-GGUF:Q4_K_M
 ollama run  hf.co/tauseefau/fabric-local-4b-GGUF:Q4_K_M
 ```
 
-Best results come from the tool loop. It reads the Fabric skills plugin for Claude Code
-(`fabric-collection`) from `~/.claude/plugins/cache/fabric-collection`, or from the
-folder in `FABRIC_SKILLS_CACHE`, and needs `nomic-embed-text` in Ollama:
+**Full setup guide** (Fabric skills to download, tenant login, DAX checking, using it from an agent): [docs/USING.md](docs/USING.md).
+
+Best results come from the tool loop. It reads Microsoft's Skills for Fabric
+([microsoft/skills-for-fabric](https://github.com/microsoft/skills-for-fabric)) from the Claude Code plugin cache, or from a
+git clone set in `FABRIC_SKILLS_CACHE=<clone>/plugins`, and needs `nomic-embed-text` in Ollama:
 
 ```bash
 ollama pull nomic-embed-text

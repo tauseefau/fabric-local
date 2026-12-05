@@ -35,7 +35,10 @@ def skill_files():
     """SKILL.md of the newest installed version of each plugin; first plugin wins on duplicate names."""
     files = {}
     for plugin in sorted(PLUGIN_CACHE.glob("*")):
-        versions = sorted((p for p in plugin.glob("*") if p.is_dir()), key=_version_key)
+        if (plugin / "skills").is_dir():  # a git clone of microsoft/skills-for-fabric: <clone>/plugins/<plugin>/skills
+            versions = [plugin]
+        else:  # Claude Code plugin cache: <cache>/<plugin>/<version>/skills
+            versions = sorted((p for p in plugin.glob("*") if p.is_dir()), key=_version_key)
         if not versions:
             continue
         for f in sorted(versions[-1].glob("skills/*/SKILL.md")):
