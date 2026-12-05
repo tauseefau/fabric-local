@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# fabric-local demo wrapper: the only model used is the local fabric-local one in Ollama.
+#   fl ask "question"                       Fabric/Power BI question (searches the Fabric skills, read-only fab/az)
+#   fl dax workspace/model "request"        DAX written from the live model's schema, then run on it
+#   fl schema workspace/model               tables, columns and measures of a published model
+set -euo pipefail
+M=${FABRIC_LOCAL_MODEL:-hf.co/tauseefau/fabric-local-4b-GGUF:Q4_K_M}
+S=${FABRIC_LOCAL_HOME:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}/scripts
+cmd=${1:-}; shift || true
+case "$cmd" in
+  ask)    exec python3 -u "$S/agent.py" --model "$M" --auto-deny "$*" ;;
+  dax)    sm=$1; shift; exec python3 -u "$S/ask.py" --dax --model "$M" --semantic-model "$sm" "$*" ;;
+  schema) exec python3 "$S/pbi.py" schema "${1%%/*}" "${1#*/}" ;;
+  *)      sed -n 3,5p "$0" | sed 's/^# //'; exit 1 ;;
+esac

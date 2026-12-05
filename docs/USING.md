@@ -111,6 +111,11 @@ It reads the model's tables and measures, writes the DAX, runs it on the model, 
 python3 scripts/pbi.py schema sales-dev sm_sales
 ```
 
+**Short form:** `scripts/fl` wraps the three commands above (add `scripts/` to your PATH):
+`fl ask "question"`, `fl dax workspace/model "request"`, `fl schema workspace/model`.
+`FABRIC_LOCAL_MODEL` picks the Ollama model (e.g. `fabric-local:gpu` from step 1).
+In an agent app with a shell mode, such as Hermes's `!`, `!fl dax ...` runs it with no other model involved.
+
 **Ollama on another machine:** `export OLLAMA_URL=http://host:11434`.
 
 Request shapes that work well: "Write a DAX measure for ... in sm_sales", "How do I ... with the Fabric CLI?",
