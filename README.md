@@ -11,6 +11,27 @@ from what it found. It also writes T-SQL and DAX from a given schema.
 | Training data | https://huggingface.co/datasets/tauseefau/fabric-agent-data |
 | Base model | Qwen/Qwen3-4B-Instruct-2507 (Apache 2.0) |
 
+## What it can do today
+
+| It can | Not yet |
+|---|---|
+| Answer Fabric / Power BI how-to questions from Microsoft's Skills for Fabric docs, naming the file | Build report pages and visuals (planned, see [docs/USING.md](docs/USING.md#roadmap-dashboards-with-only-this-model)) |
+| Look around a workspace with read-only `fab` / `az` commands | Complex DAX (rolling periods, new-customer logic): about 1 in 4 correct |
+| Write DAX from a published semantic model's real schema, run it, and print `OK` or the Power BI error | Work as the main model of an agent app (opencode, Hermes): run it as a helper |
+| Write DAX from a local Power BI project (`.pbip` with TMDL), for you to run in Desktop | Change your tenant: by design it only runs read-only commands |
+| Give commands that change things (refresh, deploy) without running them | |
+| Say "the docs don't cover this" instead of guessing | |
+
+Runs on a 4 GB GPU. Only your own `fab` / `az` calls leave the machine.
+
+```bash
+fl ask "What items are in the workspace sales-dev?"
+fl dax sales-dev/sm_sales "Sales for each sales channel and its share of the total"
+fl dax "C:\Users\me\Documents\Sales.Report" "Top 5 categories by sales"     # local .pbip project
+```
+
+`scripts/fl` is a short wrapper; setup in [docs/USING.md](docs/USING.md).
+
 ## Use it
 
 ```bash

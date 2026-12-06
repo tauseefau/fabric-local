@@ -10,6 +10,8 @@ Microsoft Fabric developers who want help without sending their schema or questi
 | Answer Fabric / Power BI "how do I" questions by reading Microsoft's Fabric skill docs | answered 30 of 30 held-out tasks with a tool; 93–100% grounded (every command and flag comes from the docs) |
 | Write a DAX measure or query from a semantic model's schema | 53 of 98 held-out requests ran on a live model; 25 of 98 were judged correct. **Always run the DAX before you trust it** (`ask.py` does this for you on a published model). |
 | Write T-SQL from a given schema | fine for simple queries; check them |
+| Write DAX from a local Power BI project (.pbip) | same model quality; nothing runs it, so the answer is marked `NOT CHECKED`: run it in Desktop |
+| Say when Microsoft's docs don't cover something | yes: it searches, finds nothing, and says so instead of guessing |
 | Build a report or publish to Fabric by itself | **not yet** (see the roadmap below) |
 
 ## 1. Install the model
