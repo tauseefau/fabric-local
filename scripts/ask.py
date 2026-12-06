@@ -12,6 +12,7 @@ candidates, the model picks one, then answers from that skill's closest section.
 import argparse
 import json
 import math
+import os
 import urllib.request
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from build_extra import ALL_MEASURES, DAX_SYSTEM, bad_dax
 from skills import code_blocks, doc_prompt, load_skills, router_prompt, sections
 
 ROOT = Path(__file__).resolve().parent.parent
-OLLAMA = "http://127.0.0.1:11434"
+OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 
 
 def post(path, body):
