@@ -9,9 +9,10 @@ import os
 import re
 from pathlib import Path
 
-PLUGIN_CACHE = Path(os.environ.get(
+_CLAUDE_CACHE = Path.home() / ".claude/plugins/cache/fabric-collection"
+PLUGIN_CACHE = Path(os.environ.get(  # else Claude Code's plugin cache, else install.sh's clone
     "FABRIC_SKILLS_CACHE",
-    Path.home() / ".claude/plugins/cache/fabric-collection"))
+    _CLAUDE_CACHE if _CLAUDE_CACHE.is_dir() else Path.home() / "skills-for-fabric/plugins"))
 
 ROUTER_SYSTEM = """You route Microsoft Fabric and Power BI requests to a skill.
 Read the candidate skill descriptions. Reply with exactly one skill name from the list, or `none` if no candidate fits. No other text.
