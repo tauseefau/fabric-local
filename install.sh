@@ -38,6 +38,9 @@ else
   exit 1
 fi
 
+echo "Indexing the Fabric docs for search: once, 10-20 minutes on a small GPU (later runs only add what changed)"
+(cd "$DIR/scripts" && python3 -c "from agent import Docs; print(len(Docs('nomic-embed-text').vecs()), 'doc sections indexed')")
+
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *)
   echo "Add ~/.local/bin to your PATH:  echo 'export PATH=\$HOME/.local/bin:\$PATH' >> ~/.bashrc && . ~/.bashrc" ;;
 esac

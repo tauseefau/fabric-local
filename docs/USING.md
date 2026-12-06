@@ -14,6 +14,19 @@ Microsoft Fabric developers who want help without sending their schema or questi
 | Say when Microsoft's docs don't cover something | yes: it searches, finds nothing, and says so instead of guessing |
 | Build a report or publish to Fabric by itself | **not yet** (see the roadmap below) |
 
+## Quick install (one command)
+
+With [Ollama](https://ollama.com) running, Python 3.10+ and git:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/tauseefau/fabric-local/main/install.sh | bash
+```
+
+It gets this code into `~/fabric-local`, Microsoft's Skills for Fabric into `~/skills-for-fabric` (or uses Claude Code's
+copy), downloads the model and the embedding model, adds the `fl` command, and indexes the docs for search
+(once: 10–20 minutes on a small GPU). Run it again to update.
+On Windows, run it in WSL. Steps 1–3 below do the same by hand.
+
 ## 1. Install the model
 
 You need [Ollama](https://ollama.com). A GPU with 4 GB of VRAM is enough (about 50 tokens/s on a GTX 1650 Ti);

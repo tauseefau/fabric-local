@@ -34,6 +34,14 @@ fl dax "C:\Users\me\Documents\Sales.Report" "Top 5 categories by sales"     # lo
 
 ## Use it
 
+One command (needs Ollama running, Python 3.10+, git):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/tauseefau/fabric-local/main/install.sh | bash
+```
+
+Or by hand:
+
 ```bash
 ollama pull hf.co/tauseefau/fabric-local-4b-GGUF:Q4_K_M
 ollama run  hf.co/tauseefau/fabric-local-4b-GGUF:Q4_K_M
