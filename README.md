@@ -87,6 +87,7 @@ Full notes on the model card.
 | `ask.py`, `build_dataset.py`, `build_extra.py`, `eval_adapter.py`, `skills.py` | the earlier SQL / DAX / skill-routing data and eval |
 
 Contributing data or a better model: see [CONTRIBUTING.md](CONTRIBUTING.md).
+Support GPU time for the next version: [buymeacoffee.com/fabriclocal](https://buymeacoffee.com/fabriclocal).
 History of the first 3B build: [docs/v1-3b-notes.md](docs/v1-3b-notes.md).
 
 Not an official Microsoft product. Code: Apache 2.0.

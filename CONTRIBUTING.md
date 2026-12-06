@@ -1,6 +1,6 @@
 # Contributing
 
-The model only gets better with better examples. You can help in three ways.
+The model only gets better with better examples. You can help in four ways.
 
 ## 1. Report a bad answer
 
@@ -33,6 +33,11 @@ Train with the README steps on `train_v3.jsonl` plus `contrib/*.jsonl`, then run
 `scripts/eval_agent.py` and post the three numbers (answered, used a tool, grounded).
 A new version is published only if it beats the current one on the held-out tasks
 and does not lose ground on any of them by more than one task.
+
+## 4. Sponsor a training run
+
+GPU time and teacher-model calls cost money. [buymeacoffee.com/fabriclocal](https://buymeacoffee.com/fabriclocal)
+pays for them; each version's scores are published here.
 
 ## Code changes
 
