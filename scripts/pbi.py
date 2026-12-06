@@ -98,6 +98,19 @@ def schema(parts):
     return out
 
 
+def pbip_parts(path):
+    """TMDL table files of a local Power BI project, as {path: text} for schema().
+    Takes the .pbip file, the .SemanticModel folder or the .Report folder next to it. Skips auto date tables."""
+    from pathlib import Path
+    p = Path(path.rstrip("/\\"))
+    sm = p if p.name.endswith(".SemanticModel") else p.parent / (p.name.rsplit(".", 1)[0] + ".SemanticModel")
+    tables = sm / "definition" / "tables"
+    if not tables.is_dir():
+        sys.exit(f"no TMDL tables in {tables} (save the report as a Power BI project, .pbip, with TMDL)")
+    return {f"definition/tables/{f.name}": f.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+            for f in sorted(tables.glob("*.tmdl")) if not f.name.startswith(("LocalDateTable_", "DateTableTemplate_"))}
+
+
 def query(ws_id, sm_id, dax):
     """(ok, rows) or (False, error text) from executeQueries."""
     status, _, body = call("POST", f"https://api.powerbi.com/v1.0/myorg/groups/{ws_id}/datasets/{sm_id}/executeQueries", PBI,
@@ -114,6 +127,9 @@ if __name__ == "__main__":
     assert schema({"definition/tables/fact_sales.tmdl": "table fact_sales\n\tmeasure 'Total Sales' = SUM(fact_sales[line_total])\n\t\tformatString: 0\n\n\tcolumn line_total\n\t\tdataType: decimal\n\t\tsummarizeBy: sum\n"}) == \
         {"tables": [{"table": "fact_sales", "columns": [{"name": "line_total", "type": "decimal"}]}],
          "measures": [{"table": "fact_sales", "name": "Total Sales", "expression": "SUM(fact_sales[line_total])"}]}
+    if sys.argv[1] == "pbip":  # pbi.py pbip <project path>: schema of a local project
+        print(json.dumps(schema(pbip_parts(sys.argv[2])), indent=1))
+        sys.exit()
     cmd, ws, sm = sys.argv[1:4]
     w, s = ids(ws, sm)
     if cmd == "schema":

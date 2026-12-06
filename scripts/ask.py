@@ -66,7 +66,16 @@ def main():
     ap.add_argument("--measures", default=",".join(ALL_MEASURES), help="existing measures, comma-separated")
     ap.add_argument("--semantic-model", metavar="WORKSPACE/MODEL",
                     help="--dax: read tables and measures from this live model and run the answer on it")
+    ap.add_argument("--pbip", metavar="PATH", help="--dax: read tables and measures from a local Power BI project")
     args = ap.parse_args()
+
+    if args.dax and args.pbip:
+        import pbi
+        from dax_teach import dax_system
+        sch = pbi.schema(pbi.pbip_parts(args.pbip))
+        print(chat(args.model, dax_system(sch, [m["name"] for m in sch["measures"]]), args.request))
+        print("\nNOT CHECKED: written from the local project's schema; run it in Power BI Desktop (DAX query view)")
+        return
 
     if args.dax and args.semantic_model:
         import pbi

@@ -113,6 +113,9 @@ python3 scripts/pbi.py schema sales-dev sm_sales
 
 **Short form:** `scripts/fl` wraps the three commands above (add `scripts/` to your PATH):
 `fl ask "question"`, `fl dax workspace/model "request"`, `fl schema workspace/model`.
+**Local Power BI project:** give its path instead of `workspace/model`, e.g.
+`fl dax "C:\\...\\Sales.Report" "Top 5 categories by sales"` (WSL paths work too). The project must be saved as
+.pbip with TMDL. The DAX is written from the local schema and marked `NOT CHECKED`: run it in Power BI Desktop's DAX query view.
 `FABRIC_LOCAL_MODEL` picks the Ollama model (e.g. `fabric-local:gpu` from step 1).
 In an agent app with a shell mode, such as Hermes's `!`, `!fl dax ...` runs it with no other model involved.
 
