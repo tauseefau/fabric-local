@@ -18,6 +18,7 @@ import urllib.request
 
 FABRIC = "https://api.fabric.microsoft.com"
 PBI = "https://analysis.windows.net/powerbi/api"
+AUTO_DATE = ("LocalDateTable_", "DateTableTemplate_")  # Desktop's hidden auto date tables
 _tokens = {}
 
 
@@ -93,8 +94,12 @@ def schema(parts):
         name = re.search(r"^table\s+'?([^'\n]+?)'?\s*$", text, re.M).group(1)
         cols = re.findall(r"^\tcolumn\s+'?([^'\n=]+?)'?\s*(?:=.*)?\n(?:\t\t.*\n)*?\t\tdataType:\s*(\w+)", text, re.M)
         out["tables"].append({"table": name, "columns": [{"name": c, "type": t} for c, t in cols]})
-        for mname, expr in re.findall(r"^\tmeasure\s+'?([^'\n=]+?)'?\s*=\s*(.*?)(?=\n\t\t\w+:|\n\t[a-z]|\n\n|\Z)", text, re.M | re.S):
-            out["measures"].append({"table": name, "name": mname, "expression": " ".join(expr.split())})
+        for m in re.finditer(r"^\tmeasure\s+'?([^'\n=]+?)'?\s*=\s*(.*?)(?=\n\t\t\w+:|\n\t[a-z]|\n\n|\Z)", text, re.M | re.S):
+            rest = text[m.end():]
+            block = rest[:re.search(r"\n\t[a-z]|\Z", rest).start()]  # this measure's properties, up to the next object
+            fmt = re.search(r"^\t\tformatString:\s*(.+?)\s*$", block, re.M)
+            out["measures"].append({"table": name, "name": m[1], "expression": " ".join(m[2].split()),
+                                    "format": fmt[1] if fmt else None})
     return out
 
 
@@ -107,8 +112,37 @@ def pbip_parts(path):
     tables = sm / "definition" / "tables"
     if not tables.is_dir():
         sys.exit(f"no TMDL tables in {tables} (save the report as a Power BI project, .pbip, with TMDL)")
-    return {f"definition/tables/{f.name}": f.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
-            for f in sorted(tables.glob("*.tmdl")) if not f.name.startswith(("LocalDateTable_", "DateTableTemplate_"))}
+    read = lambda f: f.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+    parts = {f"definition/tables/{f.name}": read(f)
+             for f in sorted(tables.glob("*.tmdl")) if not f.name.startswith(AUTO_DATE)}
+    rels = sm / "definition" / "relationships.tmdl"
+    if rels.is_file():
+        parts["definition/relationships.tmdl"] = read(rels)
+    return parts
+
+
+def _unquote(name):
+    return name[1:-1].replace("''", "'") if name.startswith("'") else name
+
+
+def _column_ref(ref):
+    """'P  L March 2021'.Sku -> ("P  L March 2021", "Sku")"""
+    m = re.match(r"('(?:[^']|'')+'|[^.]+)\.(.+)$", ref.strip())
+    return _unquote(m[1]), _unquote(m[2])
+
+
+def relationships(parts):
+    """Relationships from definition/relationships.tmdl, without those to auto date tables."""
+    out = []
+    for block in re.split(r"^relationship\s", parts.get("definition/relationships.tmdl", ""), flags=re.M)[1:]:
+        f, t = (re.search(rf"^\t{k}Column:\s*(.+)$", block, re.M) for k in ("from", "to"))
+        if not (f and t):
+            continue
+        (ft, fc), (tt, tc) = _column_ref(f[1]), _column_ref(t[1])
+        if not ft.startswith(AUTO_DATE) and not tt.startswith(AUTO_DATE):
+            out.append({"from_table": ft, "from_column": fc, "to_table": tt, "to_column": tc,
+                        "active": not re.search(r"^\tisActive:\s*false", block, re.M)})
+    return out
 
 
 def query(ws_id, sm_id, dax):
@@ -126,7 +160,7 @@ def query(ws_id, sm_id, dax):
 if __name__ == "__main__":
     assert schema({"definition/tables/fact_sales.tmdl": "table fact_sales\n\tmeasure 'Total Sales' = SUM(fact_sales[line_total])\n\t\tformatString: 0\n\n\tcolumn line_total\n\t\tdataType: decimal\n\t\tsummarizeBy: sum\n"}) == \
         {"tables": [{"table": "fact_sales", "columns": [{"name": "line_total", "type": "decimal"}]}],
-         "measures": [{"table": "fact_sales", "name": "Total Sales", "expression": "SUM(fact_sales[line_total])"}]}
+         "measures": [{"table": "fact_sales", "name": "Total Sales", "expression": "SUM(fact_sales[line_total])", "format": "0"}]}
     if sys.argv[1] == "pbip":  # pbi.py pbip <project path>: schema of a local project
         print(json.dumps(schema(pbip_parts(sys.argv[2])), indent=1))
         sys.exit()
