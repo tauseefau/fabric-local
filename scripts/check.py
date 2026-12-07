@@ -22,6 +22,8 @@ def rows(v, source):
         ok, out = desktop.query(port, visual_query(v))
     else:
         ok, out = pbi.query(source["ws"], source["sm"], visual_query(v))
+    if ok is None:  # Desktop or PowerShell did not answer: not the visual's fault
+        return "NOT CHECKED", out
     if not ok:
         return "ERROR", out
     if not out or all(all(val is None for k, val in r.items() if k.startswith("[m")) for r in out):

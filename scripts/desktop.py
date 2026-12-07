@@ -17,7 +17,7 @@ def _ps(args, stdin=""):
     win = subprocess.run(["wslpath", "-w", str(PS1)], capture_output=True, text=True).stdout.strip()
     try:
         r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", win, *args],
-                           input=stdin, capture_output=True, text=True, timeout=180)
+                           input=stdin, capture_output=True, text=True, encoding="utf-8", timeout=180)
         return json.loads(r.stdout) if r.stdout.strip() else None
     except (subprocess.TimeoutExpired, ValueError):
         return None
@@ -33,10 +33,10 @@ def engines():
 
 
 def query(port, dax):
-    """(ok, rows) or (False, error text), like pbi.query."""
+    """(True, rows), (False, DAX error text), or (None, why) when Desktop did not answer."""
     r = _ps(["query", str(port)], dax)
     if r is None:
-        return False, "no answer from Power BI Desktop"
+        return None, "no answer from Power BI Desktop"
     return (True, r["rows"]) if r["ok"] else (False, r["error"])
 
 

@@ -3,6 +3,7 @@
 A CSV is one table named after the file; each .xlsx sheet is a table named after the sheet. Only neutral measures
 (agg over a column) can be checked here: DAX needs a Power BI engine.
 """
+import html
 import re
 import zipfile
 from pathlib import Path
@@ -30,8 +31,7 @@ def _sources(path):
         return {p.stem: f"read_csv({_lit(p)})"}
     with zipfile.ZipFile(p) as z:  # sheet names, without asking DuckDB's excel extension for a list it lacks
         names = re.findall(r'<sheet\b[^>]*\bname="([^"]+)"', z.read("xl/workbook.xml").decode("utf-8"))
-    names = [n.replace("&amp;", "&").replace("&quot;", '"').replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">")
-             for n in names]
+    names = [html.unescape(n) for n in names]
     return {n: f"read_xlsx({_lit(p)}, sheet={_lit(n)})" for n in names}
 
 

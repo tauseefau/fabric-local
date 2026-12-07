@@ -8,6 +8,8 @@ Unset: no escalation, nothing leaves this PC. Every send is logged locally so it
 """
 import json
 import os
+import re
+import signal
 import subprocess
 import tempfile
 import time
@@ -19,8 +21,11 @@ def target():
 
 
 def is_local(cmd):
-    """True for an Ollama model on this machine: no masking needed."""
-    return cmd.split(None, 1)[0] == "ollama" if cmd.strip() else False
+    """True only for a plain `ollama run <model>` served on this machine: then no masking is needed."""
+    host = os.environ.get("OLLAMA_HOST", "")
+    if host and not re.match(r"^(https?://)?(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:\d+)?/?$", host):
+        return False
+    return bool(re.fullmatch(r"ollama run [\w./-]+(:[\w.-]+)?", cmd.strip())) and "cloud" not in cmd
 
 
 def ask(prompt):
@@ -30,11 +35,15 @@ def ask(prompt):
     if not cmd:
         return None
     with tempfile.TemporaryDirectory() as empty:
+        proc = subprocess.Popen(cmd, shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, encoding="utf-8", cwd=empty, start_new_session=True)
         try:
-            r = subprocess.run(cmd, shell=True, input=prompt, capture_output=True, text=True, cwd=empty, timeout=300)
+            out, _ = proc.communicate(prompt, timeout=300)
         except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)  # the whole group: a grandchild can hold the pipes open
+            proc.communicate()
             return None
-    return r.stdout if r.returncode == 0 else None
+    return out if proc.returncode == 0 else None
 
 
 def log(record):

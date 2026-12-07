@@ -4,6 +4,8 @@
 # Read-only: it only lists processes and runs the DAX query it is given.
 param([string]$Mode, [int]$Port)
 $ErrorActionPreference = 'Stop'
+$utf8 = New-Object System.Text.UTF8Encoding $false  # PowerShell 5.1 defaults to the OEM code page
+[Console]::InputEncoding = $utf8; [Console]::OutputEncoding = $utf8
 
 if ($Mode -eq 'list') {
     $procs = Get-CimInstance Win32_Process -Filter "Name='PBIDesktop.exe' or Name='msmdsrv.exe'"

@@ -55,18 +55,27 @@ VISUAL = {"card": ("card", "Values", "Values"), "bar": ("clusteredBarChart", "Ca
 W, H, M, GAP, CARD_H = 1280, 720, 24, 16, 120
 
 
+MARKER = ".fl-copy"  # in every copy fl makes: a user's own folder named fl-<Name> is never mistaken for one
+
+
 def copy_project(pbip_path):
     """Copy <Name>.pbip/.Report/.SemanticModel into <dir>/fl-<Name>/ the first time; return the copy's .Report."""
     import shutil
     rdir = report_dir(pbip_path)
     name, src = rdir.name[:-len(".Report")], rdir.parent
-    if src.name == f"fl-{name}":  # already the copy: keep adding pages to it
+    if (src / MARKER).exists():  # already the copy: keep adding pages to it
         return rdir
     dest = src / f"fl-{name}"
+    if dest.exists() and not (dest / MARKER).exists():
+        raise SystemExit(f"{dest} exists but was not made by fl: rename it, then run this again")
     if not dest.exists():
-        dest.mkdir()
+        tmp = src / f".fl-{name}.partial"  # copy, then rename: a crash never leaves a half copy that looks done
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir()
         for part in (f"{name}.pbip", f"{name}.Report", f"{name}.SemanticModel"):
-            (shutil.copytree if (src / part).is_dir() else shutil.copy2)(src / part, dest / part)
+            (shutil.copytree if (src / part).is_dir() else shutil.copy2)(src / part, tmp / part)
+        (tmp / MARKER).write_text("made by fabric-local: pages are added here, never to the original\n")
+        tmp.rename(dest)
     return dest / f"{name}.Report"
 
 
