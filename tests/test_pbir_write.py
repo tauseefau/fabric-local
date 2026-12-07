@@ -78,3 +78,9 @@ def test_report_measure_data_types_are_ones_pbir_allows(tmp_path):
         {"name": "Avg", "agg": "average", "column": "Sales[Amount]"}]}]})
     types = {m["dataType"] for e in load(rdir / "definition/reportExtensions.json")["entities"] for m in e["measures"]}
     assert types <= allowed and "Integer" in types
+
+
+def test_copy_of_a_copy_is_the_copy_itself(tmp_path):
+    r1 = pbir.copy_project(str(project(tmp_path)))
+    assert pbir.copy_project(str(r1.parent / "Shop.pbip")) == r1
+    assert not (r1.parent / "fl-Shop").exists()

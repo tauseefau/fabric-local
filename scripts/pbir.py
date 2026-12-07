@@ -60,6 +60,8 @@ def copy_project(pbip_path):
     import shutil
     rdir = report_dir(pbip_path)
     name, src = rdir.name[:-len(".Report")], rdir.parent
+    if src.name == f"fl-{name}":  # already the copy: keep adding pages to it
+        return rdir
     dest = src / f"fl-{name}"
     if not dest.exists():
         dest.mkdir()
