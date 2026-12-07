@@ -9,7 +9,8 @@ CSV = str(FIX / "shop.csv")
 GOOD = json.dumps({"page": "Shop overview", "visuals": [
     {"type": "bar", "title": "Top categories", "fields": ["shop[Category]"], "top_n": 3,
      "measures": [{"name": "Sales", "agg": "sum", "column": "shop[Amount]", "filter": {"column": "shop[Channel]", "value": "Online"}}]}]})
-BAD = '{"page": "x", "visuals": [{"type": "bar", "title": "t", "fields": ["shop[Nope]"], "measures": [{"name": "s", "agg": "sum", "column": "shop[Amount]"}]}]}'
+BAD = ('{"page": "x", "visuals": [{"type": "bar", "title": "t", "fields": ["shop[Nope]"], "measures": [{"name": "s", '
+       '"agg": "sum", "column": "shop[Amount]", "filter": {"column": "shop[Channel]", "value": "Store"}}]}]}')
 
 
 def fake(monkeypatch, local_reply, remote_reply=None, target="claude -p"):
@@ -28,7 +29,7 @@ def test_local_plan_ok_needs_no_escalation(monkeypatch, tmp_path):
     sent = fake(monkeypatch, GOOD)
     r = page.build(CSV, "top categories online", "m", share_names=False, write=False)
     assert not r["escalated"] and sent == [] and r["sent"] is None
-    assert r["results"][0][1] == "OK" and r["rows"][0][0] == {"Category": "Shoes", "Sales": 170}
+    assert r["results"][0][1] == "OK" and r["rows"][0][0] == {"Category": "Bags", "Sales": 175}  # Online: Bags 175, Shoes 170, Socks 45
 
 
 def test_bad_local_plan_escalates_masked_and_logs_exactly(monkeypatch, tmp_path):
@@ -44,13 +45,14 @@ def test_bad_local_plan_escalates_masked_and_logs_exactly(monkeypatch, tmp_path)
     m = mask.Masker(sheets.schema(CSV))
     masked_good = m.text(GOOD.replace('"Online"', '"V1"'))  # what a remote model would answer, with the value token
     monkeypatch.setattr(page.escalate, "ask", lambda prompt: sent.append(prompt) or masked_good)
-    r = page.build(CSV, "top categories by sales for the Online channel", "m", share_names=False, write=False)
+    r = page.build(CSV, "top categories by sales for one channel", "m", share_names=False, write=False)
     assert r["escalated"] and r["errors"] == [] and r["results"][0][1] == "OK"
-    assert r["plan"]["visuals"][0]["measures"][0]["filter"]["value"] == "Online"  # value restored locally
+    assert r["plan"]["visuals"][0]["measures"][0]["filter"]["value"] == "Store"  # V1 restored locally
     text = sent[0]
     for name in ("shop", "Category", "Amount", "Channel", "Order Date"):
         assert name.lower() not in text.lower(), name
-    for value in ("Shoes", "Bags", "170", "450"):  # no data values from the preview rows
+    assert "V1" in text
+    for value in ("Store", "Shoes", "Bags", "170", "450"):  # no filter value, no data values from the rows
         assert value not in text
     rec = json.loads((tmp_path / "escalations.jsonl").read_text().splitlines()[-1])
     assert rec["sent"] == text and rec["masked"] is True and rec["reply_ok"] is True

@@ -112,3 +112,9 @@ def test_names_with_brackets():
     assert plan.ref("T[1][x]") == ("T[1]", "x")
     assert plan.measure_dax({"agg": "sum", "column": "T[Qty [x]]"}) == "SUM('T'[Qty [x]]])"
     assert plan.measure_dax({"existing": "Margin [%]"}) == "[Margin [%]]]"
+
+
+def test_prompt_without_measures_asks_for_agg_only():
+    sch = {"tables": [{"table": "shop", "columns": [{"name": "Amount", "type": "int64"}]}], "measures": []}
+    s = plan.system_prompt(sch, [], [], native_ok=False)
+    assert '"existing"' not in s and "agg" in s and "no measures" in s

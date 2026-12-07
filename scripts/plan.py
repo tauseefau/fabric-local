@@ -17,9 +17,8 @@ AGGS = {"sum": "SUM", "count": "COUNT", "distinctcount": "DISTINCTCOUNT", "avera
 SYSTEM = """You design one Power BI report page from the model below. Reply with JSON only, in this shape:
 {{"page": "<page title>", "visuals": [
   {{"type": "card|bar|column|line|table|pie", "title": "<title>", "fields": ["Table[Column]"], "top_n": <number or null>,
-   "measures": [{{"name": "<label>", "existing": "<measure name>"}}]}}]}}
-A measure is {{"name", "existing": "<measure>"}} (prefer this: reuse the model's measures), or
-{{"name", "agg": "sum|count|distinctcount|average|min|max", "column": "Table[Column]", "filter": null}}.{native}
+   "measures": [{example}]}}]}}
+{measure_kinds}{native}
 A card has no fields. Every other visual has at least one field. Use only the tables, columns and measures listed.
 Fields from different tables must be joined by a relationship. Do not repeat a page the report already has.
 
@@ -66,7 +65,15 @@ def measure_dax(m):
 
 
 def system_prompt(sch, rels, pages, native_ok=True):
+    agg = '{"name", "agg": "sum|count|distinctcount|average|min|max", "column": "Table[Column]", "filter": null}'
+    if sch["measures"]:
+        example = '{{"name": "<label>", "existing": "<measure name>"}}'
+        kinds = 'A measure is {"name", "existing": "<measure>"} (prefer this: reuse the model\'s measures), or\n' + agg + "."
+    else:  # spreadsheets: a column is not a measure
+        example = '{{"name": "<label>", "agg": "sum", "column": "Table[Column]", "filter": null}}'
+        kinds = "This source has no measures. Every measure is " + agg + "."
     return SYSTEM.format(
+        example=example.replace("{{", "{").replace("}}", "}"), measure_kinds=kinds,
         native=NATIVE if native_ok else "",
         tables="\n".join(f"{t['table']}[{c['name']}]: {c['type']}" for t in sch["tables"] for c in t["columns"]),
         measures="\n".join(f"[{m['name']}]" for m in sch["measures"]) or "(none)",
