@@ -104,6 +104,13 @@ milestone. Includes the design reader, plan, checker, PBIR writer, masking, `FL_
 
 **M2 - local web app.** Same engine. Shows the plan as real charts from the checked numbers; approve / remove /
 edit visuals; "Create Power BI page". Escalations and failures visible, with "share as training example" opt-in.
+**"What left your PC" panel** (user's request, for trust): for every escalation, the exact text that was sent, shown
+next to the same text with real names, plus the mapping table (`Sales[Amount]` → `T2.C3`, role `number`) and a
+plain line "no data values were sent". Nothing sent → the panel says "nothing left this PC". Before a send, the
+analyst can see the masked text and approve or cancel (setting: always ask / ask once / never ask).
+
+In M1 the CLI already gives the same evidence: the escalation log stores the exact text sent, and
+`fl page --show-sent` prints it with the mapping before the result.
 
 **M3+** - in an order to be agreed then: new Power BI project from Excel/CSV, SQL connector, `fl bench`, Tableau writer and reader, MCP face,
 SharePoint/OneDrive, more tools.
@@ -120,8 +127,9 @@ SharePoint/OneDrive, more tools.
 
 ## Calls made in the design (check these)
 
-- Fabric semantic model source: there is no local project to copy, so M1 writes a new thin report (PBIP) bound to
-  the published model; the analyst opens it in Desktop.
+- Fabric semantic model source: M1 plans and checks pages on it (`fl preview`) but writes pages only into a local
+  `.pbip`. Writing a new thin report bound to the published model comes right after M1 (it needs a Desktop-saved
+  template to copy the exact connection format from).
 - Escalation and failure logs: local JSONL under `~/.fabric-local/log/`, never uploaded; sharing is a manual opt-in.
 - Masking is on by default whenever `FL_ESCALATE` points outside the machine; off for a local escalation target.
 
