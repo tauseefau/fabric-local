@@ -19,7 +19,8 @@ def test_no_top_n_uses_1000():
     assert check.visual_query(v).startswith("EVALUATE TOPN(1000, SUMMARIZECOLUMNS('Sales'[Order Date], ")
 
 
-def test_pbip_source_is_not_checked():
+def test_pbip_source_is_not_checked_when_desktop_is_closed(monkeypatch):
+    monkeypatch.setattr(check.desktop, "port_for", lambda path, tables: None)
     v = {"type": "card", "fields": [], "measures": [{"name": "s", "existing": "Total Sales"}]}
     status, why = check.run(v, {"kind": "pbip", "path": "x.pbip"})
     assert status == "NOT CHECKED" and "Desktop" in why

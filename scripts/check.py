@@ -1,4 +1,5 @@
 """Run each planned visual's query on its source before it goes into a report: OK, ERROR or NOT CHECKED."""
+import desktop
 import pbi
 from plan import b, measure_dax, q, ref
 
@@ -14,11 +15,17 @@ def visual_query(v):
 
 def run(v, source):
     """(status, detail). Blank or empty results count as ERROR: a visual that shows nothing is not OK."""
+    where = ""
     if source["kind"] == "pbip":
-        return "NOT CHECKED", "local project: run it in Power BI Desktop (DAX query view)"
-    ok, rows = pbi.query(source["ws"], source["sm"], visual_query(v))
+        port = desktop.port_for(source["path"], source.get("tables", []))
+        if port is None:
+            return "NOT CHECKED", "open the project in Power BI Desktop to check it, or run it in DAX query view"
+        ok, rows = desktop.query(port, visual_query(v))
+        where = " (Power BI Desktop)"
+    else:
+        ok, rows = pbi.query(source["ws"], source["sm"], visual_query(v))
     if not ok:
         return "ERROR", rows
     if not rows or all(all(val is None for k, val in r.items() if k.startswith("[m")) for r in rows):
         return "ERROR", "the query ran but returned no values"
-    return "OK", f"{len(rows)} rows"
+    return "OK", f"{len(rows)} rows{where}"
