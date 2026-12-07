@@ -27,3 +27,11 @@ def test_check_not_checked_when_desktop_closed(monkeypatch):
     monkeypatch.setattr(desktop, "port_for", lambda path, tables: None)
     status, why = check.run(V, SRC)
     assert status == "NOT CHECKED" and "open" in why
+
+
+def test_the_fl_copy_or_the_original_may_be_the_open_twin(monkeypatch):
+    monkeypatch.setattr(desktop, "query", lambda port, dax: (True, [{"[n]": "Sales"}, {"[n]": "Product"}]))
+    monkeypatch.setattr(desktop, "engines", lambda: [("/mnt/c/x/fl-Shop/Shop.pbip", 7)])
+    assert desktop.port_for("/mnt/c/x/Shop.pbip", SRC["tables"]) == 7
+    monkeypatch.setattr(desktop, "engines", lambda: [("/mnt/c/x/Shop.pbip", 8)])
+    assert desktop.port_for("/mnt/c/x/fl-Shop/Shop.Report", SRC["tables"]) == 8

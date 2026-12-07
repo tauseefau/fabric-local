@@ -44,9 +44,11 @@ def port_for(pbip_path, tables):
     """The port of the Desktop window that has this project open, or None. Windows reports the file a window was
     started with, which File > Open does not update, so the engine's tables must match the project's too."""
     from pbir import report_dir
-    want = report_dir(str(Path(pbip_path).resolve()))
-    for file, port in engines():
-        if file and report_dir(str(Path(file).resolve())) == want:
+    rd = report_dir(str(Path(pbip_path).resolve()))
+    name = rd.name[:-len(".Report")]
+    twin = rd.parent.parent / rd.name if rd.parent.name == f"fl-{name}" else rd.parent / f"fl-{name}" / rd.name
+    for file, port in engines():  # the fl-<Name> copy and its original share the model; the table check guards
+        if file and report_dir(str(Path(file).resolve())) in (rd, twin):
             ok, rows = query(port, 'EVALUATE SELECTCOLUMNS(INFO.TABLES(), "n", [Name])')
             if ok and set(tables) <= {next(iter(r.values())) for r in rows}:
                 return port
