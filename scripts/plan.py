@@ -39,24 +39,29 @@ def q(table):
 
 
 def ref(s):
-    """'Sales[Amount]' -> ('Sales', 'Amount'); the table may contain spaces."""
-    m = re.fullmatch(r"\s*(.+?)\[(.+)\]\s*", s or "")
+    """'Sales[Amount]' -> ('Sales', 'Amount'). Splits at the last '[' not inside the column, so 'T[1][x]' -> ('T[1]', 'x')."""
+    m = re.fullmatch(r"\s*(.+)\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\s*", s) if isinstance(s, str) else None
     if not m:
         raise ValueError(f"not Table[Column]: {s!r}")
     return m[1], m[2]
 
 
+def b(name):
+    """A column or measure name inside DAX brackets: ] is written ]]."""
+    return "[" + name.replace("]", "]]") + "]"
+
+
 def measure_dax(m):
     if "existing" in m:
-        return f"[{m['existing']}]"
+        return b(m["existing"])
     if "dax" in m:
         return m["dax"]
     t, c = ref(m["column"])
-    expr = f"{AGGS[m['agg']]}({q(t)}[{c}])"
+    expr = f"{AGGS[m['agg']]}({q(t)}{b(c)})"
     f = m.get("filter")
     if f:
         ft, fc = ref(f["column"])
-        expr = f'CALCULATE({expr}, {q(ft)}[{fc}] = "{str(f["value"]).replace(chr(34), chr(34) * 2)}")'
+        expr = f'CALCULATE({expr}, {q(ft)}{b(fc)} = "{str(f["value"]).replace(chr(34), chr(34) * 2)}")'
     return expr
 
 
@@ -71,8 +76,8 @@ def system_prompt(sch, rels, pages, native_ok=True):
 
 
 def parse(answer):
-    """The first JSON object in the model's reply, or None."""
-    dec = json.JSONDecoder()
+    """The plan in the model's reply: the first JSON object with "visuals", else the first object, else None."""
+    dec, found = json.JSONDecoder(), []
     for i, ch in enumerate(answer):
         if ch == "{":
             try:
@@ -80,16 +85,29 @@ def parse(answer):
             except ValueError:
                 continue
             if isinstance(obj, dict):
-                for v in obj.get("visuals") or []:  # small models copy the [Name] style from the prompt
-                    for m in (v.get("measures") or []) if isinstance(v, dict) else []:
-                        if isinstance(m, dict) and isinstance(m.get("existing"), str):
-                            m["existing"] = re.sub(r"^\[(.*)\]$", r"\1", m["existing"].strip())
-                return obj
-    return None
+                found.append(obj)
+                if "visuals" in obj:
+                    break
+    if not found:
+        return None
+    obj = next((o for o in found if "visuals" in o), found[0])
+    for v in _list(obj.get("visuals")):  # small models copy the [Name] style from the prompt
+        for m in _list(v.get("measures")) if isinstance(v, dict) else []:
+            if isinstance(m, dict) and isinstance(m.get("existing"), str):
+                m["existing"] = re.sub(r"^\[(.*)\]$", r"\1", m["existing"].strip())
+    return obj
+
+
+def _list(x):
+    return x if isinstance(x, list) else []
+
+
+def _str(x):
+    return x if isinstance(x, str) else None
 
 
 def validate(p, sch, native_ok):
-    """Problems with a plan, as text; empty means it can be checked and written."""
+    """Problems with a plan, as text; empty means check.py and pbir.py can use it. Never raises on model output."""
     cols = {f"{t['table']}[{c['name']}]" for t in sch["tables"] for c in t["columns"]}
     measures = {m["name"] for m in sch["measures"]}
     visuals = p.get("visuals") if isinstance(p, dict) else None
@@ -101,32 +119,41 @@ def validate(p, sch, native_ok):
             errs.append(f"visual {i}: must be an object, got {v!r}")
             continue
         at = f"visual {i} ({v.get('title', '')})"
-        if v.get("type") not in TYPES:
+        typ = _str(v.get("type"))
+        if typ not in TYPES:
             errs.append(f"{at}: unknown type {v.get('type')!r}, use one of {', '.join(TYPES)}")
         fields = v.get("fields") or []
         if not isinstance(fields, list):
             errs.append(f"{at}: fields must be a list")
             fields = []
-        if v.get("type") == "card" and fields:
+        if typ == "card" and fields:
             errs.append(f"{at}: a card has no fields")
-        if v.get("type") not in ("card", None) and not fields:
+        if typ in TYPES and typ != "card" and not fields:
             errs.append(f"{at}: needs at least one field")
-        errs += [f"{at}: no column {f}" for f in fields if f not in cols]
-        ms = v.get("measures") or []
-        if not ms:
-            errs.append(f"{at}: needs at least one measure")
+        errs += [f"{at}: no column {f!r}" for f in fields if _str(f) not in cols]
+        if v.get("top_n") is not None and not (isinstance(v["top_n"], int) and v["top_n"] > 0):
+            errs.append(f"{at}: top_n must be a positive whole number or null")
+        ms = v.get("measures")
+        if not isinstance(ms, list) or not ms:
+            errs.append(f"{at}: needs a list of at least one measure")
+            ms = []
         for m in ms:
             if not isinstance(m, dict):
                 errs.append(f"{at}: a measure must be an object, got {m!r}")
             elif "existing" in m:
-                if m["existing"] not in measures:
-                    errs.append(f"{at}: no measure [{m['existing']}]")
+                if _str(m["existing"]) not in measures:
+                    errs.append(f"{at}: no measure {m['existing']!r}")
             elif "dax" in m:
                 if not native_ok:
                     errs.append(f"{at}: a dax measure can't be checked on this source; use agg")
-            elif m.get("agg") not in AGGS:
+                elif not _str(m["dax"]):
+                    errs.append(f"{at}: dax must be text")
+            elif _str(m.get("agg")) not in AGGS:
                 errs.append(f"{at}: unknown agg {m.get('agg')!r}, use one of {', '.join(AGGS)}")
             else:
-                errs += [f"{at}: no column {c}" for c in (m.get("column"), (m.get("filter") or {}).get("column"))
-                         if c is not None and c not in cols]
+                f = m.get("filter")
+                if f is not None and not (isinstance(f, dict) and "value" in f and _str(f.get("column")) in cols):
+                    errs.append(f"{at}: filter must be {{\"column\": \"Table[Column]\", \"value\": ...}} with a listed column")
+                if _str(m.get("column")) not in cols:
+                    errs.append(f"{at}: no column {m.get('column')!r}")
     return errs

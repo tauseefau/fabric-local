@@ -110,5 +110,5 @@ def test_every_valid_plan_converts_to_dax():
 
 def test_names_with_brackets():
     assert plan.ref("T[1][x]") == ("T[1]", "x")
-    assert plan.measure_dax({"agg": "sum", "column": "T[Qty [x]]]"}) == "SUM('T'[Qty [x]]])"
+    assert plan.measure_dax({"agg": "sum", "column": "T[Qty [x]]"}) == "SUM('T'[Qty [x]]])"
     assert plan.measure_dax({"existing": "Margin [%]"}) == "[Margin [%]]]"
