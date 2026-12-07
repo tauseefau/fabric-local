@@ -79,3 +79,36 @@ def test_parse_strips_brackets_from_existing_measure_names():
                    '"measures": [{"name": "s", "existing": "[Total Sales]"}]}]}')
     assert p["visuals"][0]["measures"][0]["existing"] == "Total Sales"
     assert plan.validate(p, SCH, native_ok=False) == []
+
+
+BAD_SHAPES = [
+    {"visuals": 5},
+    {"visuals": [{"type": ["bar"], "fields": [["a"]], "measures": 5}]},
+    {"visuals": [{"type": "bar", "fields": ["Product[Category]"], "measures": [{"existing": ["x"]}]}]},
+    {"visuals": [{"type": "bar", "fields": ["Product[Category]"], "measures": [{"agg": ["sum"], "column": ["T[c]"]}]}]},
+    {"visuals": [{"type": "bar", "fields": ["Product[Category]"], "measures": [{"agg": "sum", "column": "Sales[Amount]", "filter": "x"}]}]},
+    {"visuals": [{"type": "bar", "fields": ["Product[Category]"], "measures": [{"agg": "sum"}]}]},
+    {"visuals": [{"type": "bar", "fields": ["Product[Category]"], "measures": [{"agg": "sum", "column": "Sales[Amount]", "filter": {"column": "Sales[Channel]"}}]}]},
+    {"visuals": [{"type": "bar", "fields": ["Product[Category]"], "measures": [{"agg": "sum", "column": "Sales[Amount]", "filter": {"value": "x"}}]}]},
+    {"visuals": [{"type": "bar", "fields": ["Product[Category]"], "measures": [{"dax": 5}]}]},
+    {"visuals": [{"type": "bar", "fields": ["Product[Category]"], "top_n": "five", "measures": [{"existing": "Total Sales"}]}]},
+]
+
+
+def test_bad_shapes_are_reported_never_raised():
+    import json
+    for bad in BAD_SHAPES:
+        p = plan.parse(json.dumps(bad))
+        assert plan.validate(p, SCH, native_ok=True), bad
+
+
+def test_every_valid_plan_converts_to_dax():
+    for v in good()["visuals"]:
+        for m in v["measures"]:
+            plan.measure_dax(m)
+
+
+def test_names_with_brackets():
+    assert plan.ref("T[1][x]") == ("T[1]", "x")
+    assert plan.measure_dax({"agg": "sum", "column": "T[Qty [x]]]"}) == "SUM('T'[Qty [x]]])"
+    assert plan.measure_dax({"existing": "Margin [%]"}) == "[Margin [%]]]"
