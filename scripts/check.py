@@ -13,19 +13,25 @@ def visual_query(v):
     return f"EVALUATE TOPN({v.get('top_n') or 1000}, SUMMARIZECOLUMNS({cols}, {ms}), [m1], DESC)"
 
 
-def run(v, source):
-    """(status, detail). Blank or empty results count as ERROR: a visual that shows nothing is not OK."""
-    where = ""
+def rows(v, source):
+    """(status, rows or reason): the visual's numbers. status is "OK", "ERROR" or "NOT CHECKED"."""
     if source["kind"] == "pbip":
         port = desktop.port_for(source["path"], source.get("tables", []))
         if port is None:
             return "NOT CHECKED", "open the project in Power BI Desktop to check it, or run it in DAX query view"
-        ok, rows = desktop.query(port, visual_query(v))
-        where = " (Power BI Desktop)"
+        ok, out = desktop.query(port, visual_query(v))
     else:
-        ok, rows = pbi.query(source["ws"], source["sm"], visual_query(v))
+        ok, out = pbi.query(source["ws"], source["sm"], visual_query(v))
     if not ok:
-        return "ERROR", rows
-    if not rows or all(all(val is None for k, val in r.items() if k.startswith("[m")) for r in rows):
+        return "ERROR", out
+    if not out or all(all(val is None for k, val in r.items() if k.startswith("[m")) for r in out):
         return "ERROR", "the query ran but returned no values"
-    return "OK", f"{len(rows)} rows{where}"
+    return "OK", out
+
+
+def run(v, source):
+    """(status, detail). Blank or empty results count as ERROR: a visual that shows nothing is not OK."""
+    status, out = rows(v, source)
+    if status != "OK":
+        return status, out
+    return "OK", f"{len(out)} rows" + (" (Power BI Desktop)" if source["kind"] == "pbip" else "")
