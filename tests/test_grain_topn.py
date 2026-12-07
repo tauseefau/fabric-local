@@ -39,7 +39,7 @@ def test_dax_month_grain_query():
     q = check.visual_query({**line("month"), "fields": ["Sales[Order Date]"],
                             "measures": [{"name": "s", "existing": "Total Sales"}]})
     assert "STARTOFMONTH" not in q and "DATE(YEAR('Sales'[Order Date]), MONTH('Sales'[Order Date]), 1)" in q
-    assert q.startswith("EVALUATE") and "[Total Sales]" in q
+    assert q.startswith("EVALUATE") and "[Total Sales]" in q and q.endswith("ORDER BY [@p]")
 
 
 def project(tmp_path):
@@ -79,3 +79,30 @@ def test_top_n_filter_on_a_report_measure(tmp_path):
     q = f["From"][0]["Expression"]["Subquery"]["Query"]
     src = q["OrderBy"][0]["Expression"]["Measure"]["Expression"]["SourceRef"]["Source"]
     assert any(e["Name"] == src and e.get("Schema") == "extension" and e["Entity"] == "Sales" for e in q["From"])
+
+
+def test_repair_puts_the_only_date_on_a_grain_axis():
+    sch = sheets.schema(CSV)
+    p = {"page": "p", "visuals": [{**line("month"), "fields": ["shop[Amount]"]}]}
+    assert plan.repair(p, sch)["visuals"][0]["fields"] == ["shop[Order Date]"]
+    assert plan.validate(p, sch, native_ok=False) == []
+
+
+def test_repair_does_not_guess_between_two_dates():
+    sch = {"tables": [{"table": "t", "columns": [{"name": "Ordered", "type": "dateTime"}, {"name": "Shipped", "type": "dateTime"},
+                                                 {"name": "Amount", "type": "int64"}]}], "measures": []}
+    v = {"type": "line", "title": "x", "fields": ["t[Amount]"], "grain": "month",
+         "measures": [{"name": "s", "agg": "sum", "column": "t[Amount]"}]}
+    assert plan.repair({"visuals": [v]}, sch)["visuals"][0]["fields"] == ["t[Amount]"]
+    assert plan.repair(None, sch) is None and plan.repair({"visuals": ["x"]}, sch) == {"visuals": ["x"]}
+
+
+def test_dax_rows_are_labelled_and_blank_periods_dropped(monkeypatch):
+    v = {"type": "line", "fields": ["Date[Date]"], "grain": "month",
+         "measures": [{"name": "Sales", "existing": "Total Sales"}, {"agg": "count", "column": "Sales[Amount]"}]}
+    monkeypatch.setattr(check.pbi, "query", lambda ws, sm, dax: (True, [
+        {"[@p]": "1999-12-01", "[m1]": None, "[m2]": None}, {"[@p]": "2022-01-01", "[m1]": 5, "[m2]": 2}]))
+    assert check.rows(v, {"kind": "fabric", "ws": "w", "sm": "s"}) == ("OK", [{"Date": "2022-01-01", "Sales": 5, "m2": 2}])
+    v2 = {"type": "bar", "fields": ["Product[Category]"], "measures": [{"name": "Sales", "existing": "Total Sales"}]}
+    monkeypatch.setattr(check.pbi, "query", lambda ws, sm, dax: (True, [{"Product[Category]": "Bikes", "[m1]": 9}]))
+    assert check.rows(v2, {"kind": "fabric", "ws": "w", "sm": "s"}) == ("OK", [{"Category": "Bikes", "Sales": 9}])

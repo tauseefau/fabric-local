@@ -62,7 +62,10 @@ def run(v, path):
     if len({t for t, _ in refs}) != 1:
         return "NOT CHECKED", "fields come from different sheets, which have no relationship here"
     src = _sources(path)[refs[0][0]]
-    sel, params = [f"{_id(c)} AS {_id(c)}" for _, c in map(ref, v["fields"])], []
+    grain = v.get("grain")
+    sel = [(f"CAST(date_trunc('{grain}', {_id(c)}) AS DATE)" if grain else _id(c)) + f" AS {_id(c)}"
+           for _, c in map(ref, v["fields"])]
+    params = []
     for i, m in enumerate(v["measures"], 1):
         expr = SQL_AGG[m["agg"]].format(_id(ref(m["column"])[1]))
         if m.get("filter"):

@@ -115,6 +115,28 @@ def _layout(types):
     return [pos[i] for i in range(len(types))]
 
 
+def _top_n(col, measure_field, n):
+    """Power BI's Top N visual filter: keep the n values of col with the biggest measure."""
+    import secrets
+    t, c = col
+    m = next(iter(measure_field.values()))
+    src = {"Name": "m", "Entity": m["Expression"]["SourceRef"]["Entity"], "Type": 0}
+    if m["Expression"]["SourceRef"].get("Schema"):
+        src["Schema"] = m["Expression"]["SourceRef"]["Schema"]
+    column = {"Column": {"Expression": {"SourceRef": {"Source": "c"}}, "Property": c}}
+    sub = {"Version": 2, "From": [{"Name": "c", "Entity": t, "Type": 0}, src],
+           "Select": [{**column, "Name": "field"}],
+           "OrderBy": [{"Direction": 2, "Expression": {"Measure": {"Expression": {"SourceRef": {"Source": "m"}},
+                                                                    "Property": m["Property"]}}}],
+           "Top": int(n)}
+    return {"name": secrets.token_hex(10), "field": _field("Column", t, c), "type": "TopN",
+            "filter": {"Version": 2,
+                       "From": [{"Name": "subquery", "Expression": {"Subquery": {"Query": sub}}, "Type": 2},
+                                {"Name": "c", "Entity": t, "Type": 0}],
+                       "Where": [{"Condition": {"In": {"Expressions": [column],
+                                                       "Table": {"SourceRef": {"Source": "subquery"}}}}}]}}
+
+
 def _unique(base, clash):
     """base, else "base (fl)", "base (fl 2)", ... : the first name that does not clash."""
     name, n = base, 0
@@ -172,8 +194,10 @@ def write_page(rdir, p):
             state.setdefault(field_role, {"projections": []})["projections"].append(proj)
             if v["type"] == "line" and sort is None:
                 sort = {"field": proj["field"], "direction": "Ascending"}
+        first = None
         for m in v["measures"]:
             fld, name = bind(m, v["fields"])
+            first = first or fld
             proj = {"field": fld, "queryRef": f"{next(iter(fld.values()))['Expression']['SourceRef']['Entity']}.{name}",
                     "nativeQueryRef": name}
             state.setdefault(measure_role, {"projections": []})["projections"].append(proj)
@@ -181,8 +205,10 @@ def write_page(rdir, p):
                 sort = {"field": fld, "direction": "Descending"}
         query = {"queryState": state, **({"sortDefinition": {"sort": [sort]}} if sort else {})}
         vname = secrets.token_hex(10)
+        top = v.get("top_n") if v["type"] in ("bar", "column", "pie", "table") and v["fields"] else None
         _save(pages / page / "visuals" / vname / "visual.json", {
             "$schema": f"{SCHEMA}/visualContainer/2.14.0/schema.json", "name": vname,
+            **({"filterConfig": {"filters": [_top_n(ref(v["fields"][0]), first, top)]}} if top else {}),
             "position": {"x": round(x), "y": round(y), "z": i, "height": round(h), "width": round(w), "tabOrder": i},
             "visual": {"visualType": vtype, "query": query,
                        "visualContainerObjects": {"title": [{"properties": {"show": {"expr": {"Literal": {"Value": "true"}}},

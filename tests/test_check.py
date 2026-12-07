@@ -11,12 +11,13 @@ def test_bar_query_top_n_and_quoting():
     v = {"type": "bar", "fields": ["P  L March 2021[Category]"], "top_n": 5,
          "measures": [{"name": "s", "agg": "sum", "column": "P  L March 2021[Amount]"}]}
     assert check.visual_query(v) == ("EVALUATE TOPN(5, SUMMARIZECOLUMNS('P  L March 2021'[Category], "
-                                     "\"m1\", SUM('P  L March 2021'[Amount])), [m1], DESC)")
+                                     "\"m1\", SUM('P  L March 2021'[Amount])), [m1], DESC) ORDER BY [m1] DESC")
 
 
 def test_no_top_n_uses_1000():
     v = {"type": "line", "fields": ["Sales[Order Date]"], "top_n": None, "measures": [{"name": "s", "existing": "X"}]}
-    assert check.visual_query(v).startswith("EVALUATE TOPN(1000, SUMMARIZECOLUMNS('Sales'[Order Date], ")
+    q = check.visual_query(v)
+    assert q.startswith("EVALUATE TOPN(1000, SUMMARIZECOLUMNS('Sales'[Order Date], ") and q.endswith("ORDER BY 'Sales'[Order Date]")
 
 
 def test_pbip_source_is_not_checked_when_desktop_is_closed(monkeypatch):
