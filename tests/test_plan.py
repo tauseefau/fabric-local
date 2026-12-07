@@ -65,3 +65,17 @@ def test_system_prompt_lists_design():
     for want in ("Sales[Order Date]: dateTime", "[Total Sales]", "Sales[ProductKey] -> Product[ProductKey]",
                  "Overview: card", "JSON"):
         assert want in s
+
+
+def test_validate_reports_bad_shapes_without_crashing():
+    p = {"page": "x", "visuals": ["a bar chart", {"type": "bar", "title": "t", "fields": "Product[Category]",
+                                                   "measures": ["Total Sales"]}]}
+    errs = plan.validate(p, SCH, native_ok=False)
+    assert len(errs) >= 3
+
+
+def test_parse_strips_brackets_from_existing_measure_names():
+    p = plan.parse('{"page": "x", "visuals": [{"type": "card", "title": "t", "fields": [], '
+                   '"measures": [{"name": "s", "existing": "[Total Sales]"}]}]}')
+    assert p["visuals"][0]["measures"][0]["existing"] == "Total Sales"
+    assert plan.validate(p, SCH, native_ok=False) == []
