@@ -65,3 +65,16 @@ def test_second_page_keeps_existing_extension_measures(tmp_path):
     names = [m["name"] for e in load(rdir / "definition/reportExtensions.json")["entities"] for m in e["measures"]]
     assert names == ["Amount sum", "Rows"]
     assert len(load(rdir / "definition/pages/pages.json")["pageOrder"]) == 3
+
+
+def test_report_measure_data_types_are_ones_pbir_allows(tmp_path):
+    # PrimitiveTypeName enum of reportExtension/1.0.0/schema.json; "Int64" made Desktop refuse to open the report
+    allowed = {"Binary", "Boolean", "Date", "DateTime", "DateTimeZone", "Decimal", "Double", "Duration", "Integer",
+               "Json", "None", "Null", "Text", "Time", "Variant"}
+    rdir = pbir.copy_project(str(project(tmp_path)))
+    pbir.write_page(rdir, {"page": "x", "visuals": [{"type": "card", "title": "n", "fields": [], "measures": [
+        {"name": "Rows", "agg": "count", "column": "Sales[Amount]"},
+        {"name": "Kinds", "agg": "distinctcount", "column": "Sales[Channel]"},
+        {"name": "Avg", "agg": "average", "column": "Sales[Amount]"}]}]})
+    types = {m["dataType"] for e in load(rdir / "definition/reportExtensions.json")["entities"] for m in e["measures"]}
+    assert types <= allowed and "Integer" in types

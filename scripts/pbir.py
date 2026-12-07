@@ -137,7 +137,7 @@ def write_page(rdir, p):
                        lambda x: x in taken or (x in ext_measures and ext_measures[x] != (table, expr)))
         if name not in ext_measures:
             ext_measures[name] = (table, expr)
-            dtype = "Int64" if m.get("agg") in ("count", "distinctcount") else "Double"
+            dtype = "Integer" if m.get("agg") in ("count", "distinctcount") else "Double"  # PBIR names, not TMDL's int64
             ent = next((e for e in ext["entities"] if e["name"] == table), None)
             if ent is None:
                 ent = {"name": table, "measures": []}
