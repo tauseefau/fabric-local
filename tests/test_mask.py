@@ -19,7 +19,7 @@ def test_tokens_are_stable_and_numbered_in_schema_order():
     m = mask.Masker(SCH)
     assert m.text("Product[Category]") == "T1[C2]"
     assert m.text("[Total Sales]") == "[M1]"
-    assert m.unmask("T2[C4] and [M1]") == "Sales[Amount] and [Total Sales]"  # Sales is T2: tables are sorted
+    assert m.unmask("T2[C5] and [M1]") == "Sales[Amount] and [Total Sales]"  # tables sorted; one C per column name
 
 
 def test_unmask_does_not_touch_longer_tokens():
@@ -39,3 +39,15 @@ def test_mapping_lists_every_name_with_token_and_role():
     assert ("Sales[Order Date]", "T2[C3]", "date") in rows
     assert ("[Total Sales]", "[M1]", "measure") in rows
     assert ("Product", "T1", "table") in rows
+
+
+def test_json_plan_and_apostrophes_leak_no_names():
+    import json
+    m = mask.Masker(SCH)
+    s = json.dumps({"page": "Don't repeat: Sales by Category", "visuals": [
+        {"type": "bar", "title": "it's sales by category", "fields": ["Product[Category]"],
+         "measures": [{"name": "Total Sales", "existing": "Total Sales"}, {"agg": "sum", "column": "Sales[Amount]"}]}]})
+    t = m.text(s)
+    for name in ("Product", "Category", "Total Sales", "Amount", "Sales"):
+        assert name.lower() not in t.lower(), name
+    assert m.unmask(t).lower() == s.lower()
