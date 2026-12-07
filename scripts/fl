@@ -3,10 +3,15 @@
 #   fl ask "question"                       Fabric/Power BI question (searches the Fabric skills, read-only fab/az)
 #   fl dax workspace/model "request"        DAX written from the live model's schema, then run on it
 #   fl schema workspace/model               tables, columns and measures of a published model
+#   fl page project.pbip "request"          plan a report page, check every visual, write it into a copy (fl-<Name>)
+#   fl preview source "request"             same plan and checks, prints the numbers, writes nothing
+#                                           (source: .pbip, workspace/model, or an .xlsx/.csv file)
 #   (instead of workspace/model, give a local Power BI project: its .pbip, .Report or .SemanticModel path)
+#   page/preview options: --show-sent (what left your PC), --share-names; FL_ESCALATE='claude -p ...' to escalate
 set -euo pipefail
 M=${FABRIC_LOCAL_MODEL:-hf.co/tauseefau/fabric-local-4b-GGUF:Q4_K_M}
 S=${FABRIC_LOCAL_HOME:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}/scripts
+PY=python3; [ -x "$S/../.venv/bin/python" ] && PY="$S/../.venv/bin/python"  # has duckdb, for Excel/CSV
 cmd=${1:-}; shift || true
 local_path() { case "$1" in [A-Za-z]:\\*) wslpath -u "$1" ;; *) [ -e "$1" ] && echo "$1" ;; esac; }
 case "$cmd" in
@@ -16,5 +21,7 @@ case "$cmd" in
           exec python3 -u "$S/ask.py" --dax --model "$M" --semantic-model "$sm" "$*" ;;
   schema) if p=$(local_path "$1"); then exec python3 "$S/pbi.py" pbip "$p"; fi
           exec python3 "$S/pbi.py" schema "${1%%/*}" "${1#*/}" ;;
-  *)      sed -n 3,6p "$0" | sed 's/^# //'; exit 1 ;;
+  page)    exec "$PY" -u "$S/page.py" --model "$M" "$@" ;;
+  preview) exec "$PY" -u "$S/page.py" --model "$M" --preview "$@" ;;
+  *)      sed -n 3,10p "$0" | sed 's/^# //'; exit 1 ;;
 esac

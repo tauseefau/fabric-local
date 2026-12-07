@@ -139,6 +139,42 @@ In an agent app with a shell mode, such as Hermes's `!`, `!fl dax ...` runs it w
 Request shapes that work well: "Write a DAX measure for ... in sm_sales", "How do I ... with the Fabric CLI?",
 "Which reports in sales-dev use sm_sales?".
 
+## Report pages: `fl page` and `fl preview` (new)
+
+```bash
+fl preview sales.xlsx "sales by category and channel"                 # plan + check, prints the numbers
+fl preview sales-dev/sm_sales "top 5 products, monthly trend"         # same on a published model
+fl page "C:\...\Sales.pbip" "sales overview: top categories, trend"   # writes a new page into a copy
+```
+
+The local model plans the page from your model's tables, measures, relationships and existing pages. Every visual's
+query then runs before anything is written, and each one gets a status:
+- `OK`: the query ran on a published model, on your project open in Power BI Desktop, or on the spreadsheet (DuckDB).
+- `ERROR`: the query failed. The visual is never written.
+- `NOT CHECKED`: nothing could run it, for example because the project isn't open in Desktop.
+
+`fl page` writes only into a copy, `fl-<Name>/` next to your project, and the original is never touched. Open the copy
+in Power BI Desktop. New measures become report measures inside the copy; your semantic model is not changed.
+Writing pages for a published model, and building a new Power BI project from Excel, come next.
+
+**Bigger model on failure (optional).** Set `FL_ESCALATE` to any command that reads a prompt on stdin and prints an answer:
+
+```bash
+export FL_ESCALATE='claude -p --tools "" --strict-mcp-config --setting-sources ""'   # your Claude Code login
+export FL_ESCALATE='ollama run qwen3:32b'                                             # a bigger local model
+```
+
+It is used once, and only when a check fails. Before anything is sent to a model that isn't local:
+- table, column and measure names are replaced by `T1`, `C2`, `M3`;
+- filter values become `V1`;
+- no query results are ever included.
+
+`--show-sent` prints exactly what was sent, plus the name-to-token table, or "nothing left this PC". Every send is
+also logged in `~/.fabric-local/log/escalations.jsonl`. `--share-names` sends real names (still never values). The
+wording of your request is sent as typed, with model names masked.
+
+Design: [analytics harness](superpowers/specs/2026-12-07-analytics-harness-design.md).
+
 ## Using it from an agent (opencode, Claude Code, ...)
 
 The model is not a general coding agent. It was trained on its own tool loop (`agent.py`), not on opencode's or

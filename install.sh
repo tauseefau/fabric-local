@@ -25,6 +25,17 @@ else
   get https://github.com/microsoft/skills-for-fabric.git "$SKILLS"
 fi
 
+# DuckDB reads Excel/CSV for `fl preview`; system Python on Ubuntu refuses pip installs, so use a venv
+if [ ! -x "$DIR/.venv/bin/python" ]; then
+  python3 -m venv "$DIR/.venv" 2>/dev/null || { command -v uv >/dev/null && uv venv -q "$DIR/.venv"; } || true
+fi
+if [ -x "$DIR/.venv/bin/python" ]; then
+  "$DIR/.venv/bin/python" -m pip install -q duckdb 2>/dev/null || { command -v uv >/dev/null && uv pip install -q --python "$DIR/.venv/bin/python" duckdb; } \
+    || echo "Could not install duckdb: Excel/CSV preview won't work (everything else does)."
+else
+  echo "No Python venv (on Ubuntu: sudo apt install python3-venv, then run this again). Excel/CSV preview needs it."
+fi
+
 mkdir -p "$HOME/.local/bin"
 ln -sf "$DIR/scripts/fl" "$HOME/.local/bin/fl"
 
