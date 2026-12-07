@@ -1,0 +1,2 @@
+# keep CRLF: Desktop writes TMDL with CRLF
+tests/fixtures/**/*.tmdl -text
