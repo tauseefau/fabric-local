@@ -12,6 +12,7 @@ import json
 import re
 
 TYPES = ("card", "bar", "column", "line", "table", "pie")
+GRAINS = ("month", "quarter", "year")
 AGGS = {"sum": "SUM", "count": "COUNT", "distinctcount": "DISTINCTCOUNT", "average": "AVERAGE", "min": "MIN", "max": "MAX"}
 
 SYSTEM = """You design one Power BI report page from the model below. Reply with JSON only, in this shape:
@@ -19,7 +20,8 @@ SYSTEM = """You design one Power BI report page from the model below. Reply with
   {{"type": "card|bar|column|line|table|pie", "title": "<title>", "fields": ["Table[Column]"], "top_n": <number or null>,
    "measures": [{example}]}}]}}
 {measure_kinds}{native}
-A card has no fields. Every other visual has at least one field. Use only the tables, columns and measures listed.
+For a trend over time use one date field and add "grain": "month" (or "quarter", "year"); prefer a month column
+if the model has one. A card has no fields. Every other visual has at least one field. Use only the tables, columns and measures listed.
 Fields from different tables must be joined by a relationship. Do not repeat a page the report already has.
 
 TABLES
@@ -117,6 +119,7 @@ def validate(p, sch, native_ok):
     """Problems with a plan, as text; empty means check.py and pbir.py can use it. Never raises on model output."""
     cols = {f"{t['table']}[{c['name']}]" for t in sch["tables"] for c in t["columns"]}
     measures = {m["name"] for m in sch["measures"]}
+    types = {f"{t['table']}[{c['name']}]": c["type"] for t in sch["tables"] for c in t["columns"]}
     visuals = p.get("visuals") if isinstance(p, dict) else None
     if not isinstance(visuals, list) or not visuals:
         return ["the plan has no visuals"]
@@ -138,6 +141,12 @@ def validate(p, sch, native_ok):
         if typ in TYPES and typ != "card" and not fields:
             errs.append(f"{at}: needs at least one field")
         errs += [f"{at}: no column {f!r}" for f in fields if _str(f) not in cols]
+        grain = v.get("grain")
+        if grain is not None:
+            if grain not in GRAINS:
+                errs.append(f"{at}: grain must be one of {', '.join(GRAINS)} or null")
+            elif len(fields) != 1 or types.get(_str(fields[0])) not in ("dateTime", "date"):
+                errs.append(f"{at}: grain needs exactly one date field")
         if v.get("top_n") is not None and not (isinstance(v["top_n"], int) and v["top_n"] > 0):
             errs.append(f"{at}: top_n must be a positive whole number or null")
         ms = v.get("measures")
@@ -164,3 +173,27 @@ def validate(p, sch, native_ok):
                 if _str(m.get("column")) not in cols:
                     errs.append(f"{at}: no column {m.get('column')!r}")
     return errs
+
+
+def repair(p, sch):
+    """Fix one mistake small models make, when the fix is certain: a visual with a grain but no date field gets
+    the date column of its table, if that table has exactly one. Anything less certain is left to validate()."""
+    dates = {}
+    for t in sch["tables"]:
+        ds = [c["name"] for c in t["columns"] if c["type"] in ("dateTime", "date")]
+        dates[t["table"]] = ds
+    for v in (p or {}).get("visuals") or [] if isinstance(p, dict) else []:
+        if not isinstance(v, dict) or v.get("grain") not in GRAINS or not isinstance(v.get("fields"), list):
+            continue
+        refs = [x for x in v["fields"] + [m.get("column") for m in v.get("measures") or [] if isinstance(m, dict)]
+                if isinstance(x, str)]
+        try:
+            tables = {ref(x)[0] for x in refs}
+        except ValueError:
+            continue
+        if any(dates.get(ref(f)[0]) and ref(f)[1] in dates[ref(f)[0]] for f in v["fields"] if isinstance(f, str)):
+            continue
+        if len(tables) == 1 and len(dates.get(next(iter(tables)), [])) == 1:
+            t = next(iter(tables))
+            v["fields"] = [f"{t}[{dates[t][0]}]"]
+    return p

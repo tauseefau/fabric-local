@@ -101,7 +101,8 @@ def sanitize(p, sch, native_ok):
                     c["filter"] = "<bad filter>"
                 ms.append(c)
         top = v.get("top_n")
-        visuals.append({"type": known(v.get("type"), plan.TYPES, "type"), "title": f"visual {i}",
+        grain = v.get("grain") if v.get("grain") in plan.GRAINS else None
+        visuals.append({"type": known(v.get("type"), plan.TYPES, "type"), "title": f"visual {i}", "grain": grain,
                         "fields": [known(f, cols, "column") for f in v["fields"]] if isinstance(v.get("fields"), list) else [],
                         "measures": ms, "top_n": top if isinstance(top, int) else None})
     return {"page": "page", "visuals": visuals}, values
@@ -152,11 +153,12 @@ def build(source, request, model, share_names=False, write=False):
     ctx = load(source)
     sch = ctx["sch"]
     system = plan.system_prompt(sch, ctx["rels"], ctx["pages"], ctx["native_ok"])
-    p = plan.parse(ask.chat(model, system, request))
+    p = plan.repair(plan.parse(ask.chat(model, system, request)), sch)
     errors = plan.validate(p, sch, ctx["native_ok"]) if p else ["the reply has no JSON plan"]
     results, rows = check_all(ctx, p) if not errors else ([], [])
     out = {"plan": p, "errors": errors, "results": results, "rows": rows, "page": None, "copy": None,
-           "escalated": False, "sent": None, "mapping": None, "target": None, "escalation_failed": None}
+           "escalated": False, "sent": None, "mapping": None, "target": None, "escalation_failed": None,
+           "notes": []}
 
     target = escalate.target()
     if (errors or any(st == "ERROR" for _, st, _ in results)) and target:
@@ -166,7 +168,7 @@ def build(source, request, model, share_names=False, write=False):
         reply = escalate.ask(sent)
         p2 = plan.parse(reply) if reply else None
         if p2:
-            p2 = show_values(unmask_obj(p2, m) if masked else p2, values)
+            p2 = plan.repair(show_values(unmask_obj(p2, m) if masked else p2, values), sch)
         errors2 = plan.validate(p2, sch, ctx["native_ok"]) if p2 else ["the bigger model gave no JSON plan"]
         escalate.log({"target": target, "masked": masked, "sent": sent, "mapping": m.mapping() if masked else None,
                       "reply_ok": not errors2})
@@ -185,6 +187,9 @@ def build(source, request, model, share_names=False, write=False):
             rdir = pbir.copy_project(ctx["path"])
             out["page"] = pbir.write_page(rdir, {**out["plan"], "visuals": keep})
             out["copy"] = str(rdir.parent / (rdir.name[:-len(".Report")] + ".pbip"))
+            if any(v.get("grain") for v in keep):
+                out["notes"].append("the page shows dates by day: Power BI groups by month only with a month column or "
+                                    "a date hierarchy in the model (fl never edits your model); the preview shows months")
     return out
 
 
@@ -201,6 +206,8 @@ def report(r, show_sent=False, preview=False):
         if preview and rows:
             for row in rows[:5]:
                 print("      " + " | ".join(f"{k.strip('[]')}={v}" for k, v in row.items()))
+    for n in r.get("notes") or []:
+        print(f"  note: {n}")
     if r["copy"]:
         print(f"\nwritten to a copy: {r['copy']}  (open it in Power BI Desktop; the original is unchanged)")
     elif not preview and not r["errors"]:
