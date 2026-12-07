@@ -71,7 +71,8 @@ def run(v, path):
         sel.append(f"{expr} AS {_id(m.get('name') or f'm{i}')}")
     sql = f"SELECT {', '.join(sel)} FROM {src}"
     if v["fields"]:
-        sql += f" GROUP BY ALL ORDER BY {len(v['fields']) + 1} DESC LIMIT {int(v.get('top_n') or 1000)}"
+        order = "1 ASC" if v["type"] == "line" else f"{len(v['fields']) + 1} DESC"  # a trend reads left to right
+        sql += f" GROUP BY ALL ORDER BY {order} LIMIT {int(v.get('top_n') or 1000)}"
     try:
         cur = _con(path).execute(sql, params)
         names = [d[0] for d in cur.description]
